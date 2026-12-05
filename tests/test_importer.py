@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 
 from partner_followup.db import connect
-from partner_followup.importer import import_folder, import_partners, import_stages
+from partner_followup.importer import (clean_domain, import_contacts, import_folder, import_partners,
+                                       import_stages, name_key, normalise_domain)
 
 DEMO = Path(__file__).resolve().parents[1] / "data" / "demo"
 HEADER = "name,domain,category,region,audience_size,has_partner_program,warm_intro,owner,created_on,tags\n"
@@ -86,3 +87,111 @@ def test_illegal_stage_rows_are_rejected(tmp_path):
 def test_missing_column_stops_the_file(tmp_path):
     with pytest.raises(ValueError, match="missing columns"):
         import_partners(connect(), _write(tmp_path, "p.csv", "name,domain\nA,a.example\n"))
+
+
+@pytest.mark.parametrize("typed", [
+    "acme.example",
+    "ACME.example",
+    "https://www.Acme.example/",
+    "http://acme.example",
+    "www.acme.example",
+    "acme.example/",
+    "https://acme.example/about/team?ref=sheet#top",
+    "  HTTPS://WWW.ACME.EXAMPLE  ",
+])
+def test_domain_is_normalised(typed):
+    assert clean_domain(typed) == "acme.example"
+
+
+def test_www_is_kept_when_nothing_would_be_left():
+    # 'www.example' minus 'www.' is 'example', which has no dot, so it is not stripped
+    assert normalise_domain("www.example") == "www.example"
+    assert clean_domain("www.example") == "www.example"
+
+
+def test_url_form_merges_with_bare_domain(tmp_path):
+    conn = connect()
+    first = import_partners(conn, _write(tmp_path, "a.csv", HEADER +
+                                         "Acme Club,acme.example,media,Boston,100,no,no,kb,2026-01-05,b2b\n"))
+    second = import_partners(conn, _write(tmp_path, "b.csv", HEADER +
+                                          "Acme Club,https://www.Acme.example/,media,Boston,100,no,no,kb,2026-01-05,b2b\n"))
+    assert (first.inserted, second.inserted, second.unchanged) == (1, 0, 1)
+    assert second.possible_duplicates == []
+    rows = conn.execute("SELECT partner_key, domain FROM partners").fetchall()
+    assert [tuple(r) for r in rows] == [("acme.example", "acme.example")]
+
+
+def test_url_form_in_the_same_sheet_updates_the_first_row(tmp_path):
+    conn = connect()
+    report = import_partners(conn, _write(tmp_path, "p.csv", HEADER +
+                                          "Acme Club,acme.example,media,Boston,100,no,no,kb,2026-01-05,\n"
+                                          "Acme Club,https://www.acme.example/,media,Boston,250,no,no,kb,2026-01-05,\n"))
+    assert (report.rows, report.inserted, report.updated) == (2, 1, 1)
+    assert conn.execute("SELECT COUNT(*), MAX(audience_size) FROM partners").fetchone()[:] == (1, 250)
+
+
+def test_stage_and_contact_rows_find_the_partner_by_url(tmp_path):
+    conn = connect()
+    import_partners(conn, _write(tmp_path, "p.csv", HEADER + "Acme Club,acme.example,media,,,,,,2026-01-05,\n"))
+    stages = import_stages(conn, _write(tmp_path, "s.csv", "domain,stage,entered_on,reason\n"
+                                        "https://www.acme.example/,identified,2026-01-05,\n"))
+    contacts = import_contacts(conn, _write(tmp_path, "c.csv", "domain,contacted_on,channel,direction,summary\n"
+                                            "www.ACME.example/contact,2026-01-06,email,out,first note\n"))
+    assert (stages.inserted, contacts.inserted) == (1, 1)
+    assert stages.rejected == [] and contacts.rejected == []
+
+
+def test_name_key_drops_case_spaces_and_punctuation():
+    assert name_key("Acme Club") == "acmeclub"
+    assert name_key("ACME-Club.") == "acmeclub"
+    assert name_key("  acme   club!") == "acmeclub"
+    assert name_key("Acme Clubs") == "acmeclubs"
+    assert name_key("---") == ""
+
+
+def test_near_duplicate_names_are_reported_not_merged(tmp_path):
+    conn = connect()
+    report = import_partners(conn, _write(tmp_path, "p.csv", HEADER + "\n".join([
+        "Acme Club,acme.example,media,Boston,100,no,no,kb,2026-01-05,",           # row 2
+        "Beta Hub,beta.example,coworking,,,,,,2026-01-05,",                       # row 3
+        "ACME-Club.,acmeclub.example,media,Boston,100,no,no,jr,2026-01-06,",      # row 4: same name key
+        "Acme Clubs,acme-clubs.example,media,,,,,,2026-01-06,",                   # row 5: different key
+    ]) + "\n"))
+    assert (report.rows, report.inserted, report.rejected) == (4, 4, [])
+    assert report.possible_duplicates == [
+        (4, "ACME-Club.", "acmeclub.example", "Acme Club", "acme.example")]
+    assert report.as_dict()["possible_duplicates"] == [
+        {"row": 4, "name": "ACME-Club.", "domain": "acmeclub.example",
+         "similar_name": "Acme Club", "similar_domain": "acme.example"}]
+    # both records stay, each with its own domain
+    assert conn.execute("SELECT COUNT(*) FROM partners").fetchone()[0] == 4
+
+
+def test_near_duplicate_against_partner_already_on_file_is_reported_once(tmp_path):
+    conn = connect()
+    import_partners(conn, _write(tmp_path, "a.csv", HEADER + "Acme Club,acme.example,media,,,,,,2026-01-05,\n"))
+    sheet = _write(tmp_path, "b.csv", HEADER +
+                   "Acme Club,acme.example,media,,,,,,2026-01-05,\n"
+                   "acme club,acme-club.example,media,,,,,,2026-01-05,\n")
+    first = import_partners(conn, sheet)
+    again = import_partners(conn, sheet)
+    expected = [(3, "acme club", "acme-club.example", "Acme Club", "acme.example")]
+    assert first.possible_duplicates == expected
+    # on the re-import both are on file; row 2 now sees row 3's partner, and the pair is listed once
+    assert again.possible_duplicates == [(2, "Acme Club", "acme.example", "acme club", "acme-club.example")]
+    assert (again.inserted, again.unchanged) == (0, 2)
+
+
+def test_renamed_partner_no_longer_matches_its_old_name(tmp_path):
+    conn = connect()
+    report = import_partners(conn, _write(tmp_path, "p.csv", HEADER +
+                                          "Acme Club,acme.example,media,,,,,,2026-01-05,\n"
+                                          "Zenith Club,acme.example,media,,,,,,2026-01-05,\n"
+                                          "Acme Club,other.example,media,,,,,,2026-01-05,\n"))
+    assert (report.inserted, report.updated) == (2, 1)
+    assert report.possible_duplicates == []
+
+
+def test_demo_data_has_no_possible_duplicates():
+    reports = import_folder(connect(), DEMO)
+    assert reports[0].possible_duplicates == []

@@ -32,3 +32,8 @@ All notable changes to this project are listed here.
   `=`, `+`, `-`, `@`, a tab or a carriage return get a leading single quote so a
   spreadsheet shows them as text; the importer removes that quote again, so export then
   import gives the same records.
+- Import and `POST /partners` normalise domains before matching: case, scheme, a leading
+  `www.` and any path are removed, so `https://www.Acme.example/` updates `acme.example`
+  instead of adding a second partner. Partners whose names match apart from case, spaces
+  and punctuation but whose domains differ are kept separate and listed as possible
+  duplicates in the import report and the `seed` output.

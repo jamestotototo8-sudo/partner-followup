@@ -73,6 +73,14 @@ def test_duplicate_domain_is_409_whatever_the_case(client):
     assert len(client.get("/partners").json()) == 13
 
 
+def test_url_form_of_a_domain_on_file_is_409_too(client):
+    r = client.post("/partners", json={**JUNIPER, "domain": "https://www.Kestrel-Launch.example/apply"})
+    assert r.status_code == 409 and "id 10" in r.json()["detail"]
+    stored = client.post("/partners", json={**JUNIPER, "domain": "https://www.juniper-robotics.example/"})
+    assert stored.status_code == 201 and stored.json()["domain"] == "juniper-robotics.example"
+
+
+
 def test_invalid_partner_is_422_with_a_message_per_field(client):
     r = client.post("/partners", json={**JUNIPER, "name": "  ", "domain": "not a domain",
                                        "audience_size": -3, "created_on": "05/01/2026",
