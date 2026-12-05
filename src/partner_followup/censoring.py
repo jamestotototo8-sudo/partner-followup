@@ -107,9 +107,10 @@ def latest_date(conn: sqlite3.Connection) -> date | None:
     return None if value is None else _day(value)
 
 
-def stays_by_stage(conn: sqlite3.Connection, as_of: date) -> dict[str, list[Stay]]:
+def stays_by_stage(conn: sqlite3.Connection, as_of: date,
+                   timed: tuple[str, ...] = TIMED_STAGES) -> dict[str, list[Stay]]:
     """Every stay in each timed stage as seen on `as_of`, finished or censored."""
-    out: dict[str, list[Stay]] = {s: [] for s in TIMED_STAGES}
+    out: dict[str, list[Stay]] = {s: [] for s in timed}
     rows = conn.execute("SELECT stage, entered_on, left_on FROM stage_spells").fetchall()
     for r in rows:
         if r["stage"] not in out:
@@ -125,10 +126,11 @@ def stays_by_stage(conn: sqlite3.Connection, as_of: date) -> dict[str, list[Stay
     return out
 
 
-def km_time_in_stage(conn: sqlite3.Connection, as_of: date | None = None) -> list[dict]:
+def km_time_in_stage(conn: sqlite3.Connection, as_of: date | None = None,
+                     timed: tuple[str, ...] = TIMED_STAGES) -> list[dict]:
     """Kaplan-Meier median days in each timed stage, with the counts behind it."""
     as_of = as_of or latest_date(conn)
-    by_stage = stays_by_stage(conn, as_of) if as_of else {s: [] for s in TIMED_STAGES}
+    by_stage = stays_by_stage(conn, as_of, timed) if as_of else {s: [] for s in timed}
     result = []
     for stage, stays in by_stage.items():
         table = survival_table(stays)
@@ -144,7 +146,8 @@ def km_time_in_stage(conn: sqlite3.Connection, as_of: date | None = None) -> lis
 
 
 def matured_conversion(conn: sqlite3.Connection, as_of: date | None = None,
-                       window_days: int = DEFAULT_WINDOW_DAYS) -> list[dict]:
+                       window_days: int = DEFAULT_WINDOW_DAYS,
+                       line: tuple[str, ...] = MAIN_LINE) -> list[dict]:
     """Step conversion within `window_days`, over partners who entered at least that long ago."""
     if window_days < 1:
         raise ValueError("window_days must be at least 1")
@@ -161,7 +164,7 @@ def matured_conversion(conn: sqlite3.Connection, as_of: date | None = None,
             first[key] = d
     window = timedelta(days=window_days)
     result = []
-    for a, b in zip(MAIN_LINE, MAIN_LINE[1:]):
+    for a, b in zip(line, line[1:]):
         entered = [(pid, d) for (pid, stage), d in first.items() if stage == a]
         matured = [(pid, d) for pid, d in entered if d + window <= as_of]
         converted = sum(
@@ -180,13 +183,14 @@ def matured_conversion(conn: sqlite3.Connection, as_of: date | None = None,
 
 
 def report(conn: sqlite3.Connection, as_of: date | None = None,
-           window_days: int = DEFAULT_WINDOW_DAYS) -> str:
+           window_days: int = DEFAULT_WINDOW_DAYS, line: tuple[str, ...] = MAIN_LINE,
+           timed: tuple[str, ...] = TIMED_STAGES, unit: str = "partners") -> str:
     """Both corrections as plain text tables."""
     as_of = as_of or latest_date(conn)
-    lines = [f"Matured-cohort conversion as of {as_of}: partners who entered at least "
+    lines = [f"Matured-cohort conversion as of {as_of}: {unit} who entered at least "
              f"{window_days} days earlier, converted within {window_days} days"]
     lines.append(f"  {'step':<26} {'entered':>7} {'matured':>7} {'converted':>9} {'conversion':>10}")
-    for r in matured_conversion(conn, as_of, window_days):
+    for r in matured_conversion(conn, as_of, window_days, line):
         step = f"{r['from_stage']} -> {r['to_stage']}"
         pct = "-" if r["conversion"] is None else f"{100 * r['conversion']:.1f}%"
         lines.append(f"  {step:<26} {r['entered']:>7} {r['matured']:>7} "
@@ -195,7 +199,7 @@ def report(conn: sqlite3.Connection, as_of: date | None = None,
     lines.append(f"Kaplan-Meier time in stage as of {as_of}, calendar days "
                  "(open stays counted as censored)")
     lines.append(f"  {'stage':<12} {'stays':>5} {'finished':>8} {'censored':>8} {'KM median':>9}")
-    for r in km_time_in_stage(conn, as_of):
+    for r in km_time_in_stage(conn, as_of, timed):
         med = r["km_median_days"]
         med_text = "-" if not r["stays"] else ("not reached" if med is None else f"{med:g}")
         lines.append(f"  {r['stage']:<12} {r['stays']:>5} {r['finished']:>8} {r['censored']:>8} "

@@ -1,16 +1,21 @@
 """The BPI 2017 status-to-stage mapping, checked on hand-written cases, the
 hand-written XES fixture and the committed 651-case sample."""
 
+import json
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 import pytest
 
+from partner_followup import censoring, metrics
 from partner_followup.bpi import Event, freeze_at, load_events, open_log, parse_xes
 from partner_followup.bpi_stages import (
-    BPI_LINE, OUTCOMES, STAGE_OF, CaseHistory, StageEntry, map_case, map_cases,
-    outcome_counts, reached_counts,
+    BPI_LINE, BPI_TIMED, OUTCOMES, STAGE_OF, CaseHistory, StageEntry, load_database, map_case,
+    map_cases, outcome_counts, reached_counts,
 )
+from partner_followup.cli import main
+from partner_followup.db import connect
 
 HERE = Path(__file__).resolve().parent
 SAMPLE = HERE.parent / "data" / "extract" / "bpi2017_sample.csv"
@@ -180,3 +185,73 @@ def test_freezing_turns_later_outcomes_into_open_cases():
         assert later.entries[:len(c.entries)] == c.entries
         if c.outcome == "open":
             assert later.outcome == "open" or later.entries[-1].entered_at > cutoff
+
+
+# --- the same metric code on mapped cases --------------------------------------
+
+
+def three_cases() -> list[CaseHistory]:
+    """Three invented applications, small enough to work every metric by hand.
+
+    A: created 1 Mar, accepted 1 Mar, offer sent 2 Mar, validating 12 Mar, won 14 Mar
+    B: created 1 Mar, accepted 2 Mar, offer sent 3 Mar, cancelled 23 Mar
+    C: created 5 Mar, accepted 5 Mar, offer sent 6 Mar, nothing since (open)
+    """
+    a = case(("A_Create Application", "2016-03-01T08:00:00Z"), ("A_Concept", "2016-03-01T08:00:00Z"),
+             ("A_Accepted", "2016-03-01T15:00:00Z"), ("A_Complete", "2016-03-02T09:00:00Z"),
+             ("A_Validating", "2016-03-12T09:00:00Z"), ("A_Incomplete", "2016-03-12T11:00:00Z"),
+             ("A_Validating", "2016-03-13T09:00:00Z"), ("A_Pending", "2016-03-14T09:00:00Z"),
+             case_id="Application_100")
+    b = case(("A_Create Application", "2016-03-01T10:00:00Z"), ("A_Accepted", "2016-03-02T10:00:00Z"),
+             ("A_Complete", "2016-03-03T10:00:00Z"), ("A_Cancelled", "2016-03-23T10:00:00Z"),
+             case_id="Application_200")
+    c = case(("A_Create Application", "2016-03-05T10:00:00Z"), ("A_Accepted", "2016-03-05T12:00:00Z"),
+             ("A_Complete", "2016-03-06T10:00:00Z"), case_id="Application_300")
+    return map_cases(a + b + c)
+
+
+def test_naive_views_on_mapped_cases():
+    conn = load_database(three_cases())
+    conv = {(r["from_stage"], r["to_stage"]): r for r in metrics.conversion(conn)}
+    assert list(conv) == [("created", "accepted"), ("accepted", "offer_sent"),
+                          ("offer_sent", "validating"), ("validating", "won")]
+    # all three got an offer; only A came back to be validated, C is still waiting
+    step = conv[("offer_sent", "validating")]
+    assert (step["entered"], step["moved_on"], step["still_in_stage"]) == (3, 1, 1)
+    times = {r["stage"]: r for r in metrics.time_in_stage(conn)}
+    # finished offer_sent stays: A 2 -> 12 Mar = 10 days, B 3 -> 23 Mar = 20 days; median 15
+    assert times["offer_sent"]["finished_spells"] == 2
+    assert times["offer_sent"]["median_days"] == 15
+    assert times["offer_sent"]["still_open"] == 1
+    # A's Incomplete/Validating loop is one validating stay: 12 -> 14 Mar
+    assert times["validating"]["median_days"] == 2
+
+
+def test_censoring_aware_metrics_on_mapped_cases():
+    conn = load_database(three_cases())
+    as_of = date(2016, 3, 26)
+    km = {r["stage"]: r for r in censoring.km_time_in_stage(conn, as_of, BPI_TIMED)}
+    # offer_sent: exits at 10 (A) and 20 (B), C censored at 20 (6 -> 26 Mar).
+    # day 10: 3 at risk, 1 exit -> 2/3; day 20: 2 at risk (C still counts), 1 exit -> 1/3
+    assert [(r["day"], r["at_risk"], r["exits"], r["censored"]) for r in km["offer_sent"]["table"]] == \
+        [(10, 3, 1, 0), (20, 2, 1, 1)]
+    assert km["offer_sent"]["km_median_days"] == 20
+    conv = {r["from_stage"]: r for r in censoring.matured_conversion(conn, as_of, 14, BPI_LINE)}
+    # all three offers sent by 12 Mar, so all matured; only A validated within 14 days
+    assert (conv["offer_sent"]["matured"], conv["offer_sent"]["converted_in_window"]) == (3, 1)
+
+
+def test_partner_database_still_uses_the_partner_line():
+    conn = connect()
+    assert [r["from_stage"] for r in metrics.conversion(conn)][0] == "identified"
+
+
+def test_command_on_the_sample(capsys):
+    assert main(["bpi-stages", "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["outcomes"] == {"won": 368, "lost": 281, "open": 2}
+    assert out["censoring_aware"]["as_of"] == "2017-01-29"
+    conv = {r["from_stage"]: r for r in out["conversion"]}
+    # 465 of the 650 applications that got an offer reached validating (fits the path counts above)
+    assert (conv["offer_sent"]["entered"], conv["offer_sent"]["moved_on"]) == (650, 465)
+    assert (conv["validating"]["entered"], conv["validating"]["moved_on"]) == (465, 368)

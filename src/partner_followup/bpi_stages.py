@@ -27,11 +27,14 @@ Rules applied to each case, oldest event first:
 
 from __future__ import annotations
 
+import sqlite3
 from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Iterable
 
-from .bpi import Event
+from .bpi import Event, case_number
+from .metrics import create_views
 
 BPI_LINE = ("created", "accepted", "offer_sent", "validating", "won")
 # Stages a case can leave; won and lost are final, so they have no time in stage.
@@ -118,3 +121,51 @@ def reached_counts(cases: Iterable[CaseHistory]) -> dict[str, int]:
     """How many cases ever entered each stage (lost included)."""
     c = Counter(s for case in cases for s in case.stages)
     return {s: c.get(s, 0) for s in BPI_LINE + ("lost",)}
+
+
+STAGE_EVENTS = """
+CREATE TABLE IF NOT EXISTS stage_events (
+    id         INTEGER PRIMARY KEY,
+    partner_id INTEGER NOT NULL,   -- the application number, e.g. 652823628
+    stage      TEXT NOT NULL,
+    entered_on TEXT NOT NULL,      -- UTC date, e.g. 2016-01-04, as in the partner pipeline
+    reason     TEXT                -- the A_ activity that opened the stage
+);
+"""
+
+
+def load_database(cases: Iterable[CaseHistory], path: str | Path = ":memory:") -> sqlite3.Connection:
+    """A database holding the mapped cases in the pipeline's stage_events shape.
+
+    Only stage_events and the metric views are created, with the BPI stage
+    line, so metrics.py and censoring.py read it exactly as they read the
+    partner database. The column is still called partner_id because that is
+    what the metric SQL reads; here it holds the application number.
+
+    Entry times are cut to the UTC date, like partner stage moves, so naive
+    and Kaplan-Meier time in stage are both in whole calendar days. Stages
+    entered on the same day keep their order through the row id.
+    """
+    conn = sqlite3.connect(str(path))
+    conn.row_factory = sqlite3.Row
+    conn.executescript(STAGE_EVENTS)
+    conn.executemany(
+        "INSERT INTO stage_events (partner_id, stage, entered_on, reason) VALUES (?, ?, ?, ?)",
+        [(case_number(c.case_id), e.stage, e.entered_at[:10], e.activity) for c in cases for e in c.entries],
+    )
+    conn.commit()
+    create_views(conn, BPI_LINE, BPI_TIMED)
+    return conn
+
+
+def summary(cases: list[CaseHistory]) -> str:
+    """Outcomes and stage counts as plain text."""
+    out = outcome_counts(cases)
+    lines = [f"Applications: {len(cases)}; won {out['won']}, lost {out['lost']}, open {out['open']}"]
+    ignored = sum(c.ignored_after_outcome for c in cases)
+    if ignored:
+        lines.append(f"Events after a case's outcome, ignored: {ignored}")
+    lines.append("Applications that ever entered each stage:")
+    for stage, n in reached_counts(cases).items():
+        lines.append(f"  {stage:<12} {n:>6}")
+    return "\n".join(lines)
