@@ -44,6 +44,12 @@ a shared spreadsheet. Three things go wrong:
 - **CSV import.** Partners, stage history and contact log load from CSV files (the
   format a Google Sheet exports). Bad rows are skipped with the row number and reason;
   importing the same file twice changes nothing.
+- **Typed API.** Every endpoint declares its response fields, so the `/docs` page shows
+  real field names and a worked example taken from the demo data. Partners can be added
+  (`POST /partners`) and contacts logged (`POST /partners/{id}/contacts`) without a CSV;
+  both run the same checks as the importer and refuse bad input with a 422 that names
+  the field and the problem, a domain already on file with a 409, and a contact for an
+  unknown partner with a 404.
 - **Real data for the metric test (planned).** No public dataset holds real partnership
   pipelines, so the metric code will be checked on the BPI Challenge 2017 loan
   application log: real, anonymised, timestamped stage histories. The plan is to freeze
@@ -67,6 +73,7 @@ flowchart LR
     DB --> FU["followups<br/>business-day rules"]
     FIT --> FU
     FU --> API["FastAPI<br/>/partners /followups<br/>/docs page"]
+    API -->|add partner, log contact| IMP
     FU --> CLI["CLI<br/>seed, followups, serve"]
     PIPE --> API
     BPI --> FETCH["scripts/fetch_bpi2017.py<br/>checksum, parse, sample"]
@@ -80,9 +87,9 @@ flowchart LR
 | `fit_score.py` | Read the rule file, score a partner, explain each point |
 | `pipeline.py` | Stages, allowed moves, required reasons, history |
 | `followups.py` | Read waits and holidays, business-day due dates, the follow-up queue |
-| `importer.py` | CSV checks, row-level rejections, safe re-import |
+| `importer.py` | Field checks shared with the API, row-level rejections, safe re-import |
 | `bpi.py` | Parse the BPI 2017 log, load the extract, freeze it at a cutoff |
-| `api.py` | HTTP endpoints; the OpenAPI `/docs` page is the interface |
+| `api.py` | HTTP endpoints with typed request and response models; the OpenAPI `/docs` page is the interface |
 | `cli.py` | `seed`, `followups`, `serve` |
 
 ## Results
@@ -125,6 +132,20 @@ python -m partner_followup seed --db demo.db          # load the invented demo p
 python -m partner_followup followups --db demo.db --as-of 2026-12-04
 python -m partner_followup serve --db demo.db         # then open http://127.0.0.1:8000/docs
 ```
+
+Endpoints (all try-able from the `/docs` page):
+
+| Method and path | What it does |
+|---|---|
+| `GET /partners` | List partners with current stage and fit score |
+| `GET /partners/{id}` | One partner: record, fit breakdown, stage history, contacts |
+| `POST /partners` | Add a partner (201; 409 if the domain is already on file) |
+| `POST /partners/{id}/contacts` | Log a call, email, meeting, LinkedIn message or event (201; 404 if no such partner) |
+| `POST /partners/{id}/stage` | Move a partner to its next stage (409 if the move breaks a pipeline rule) |
+| `GET /followups?as_of=YYYY-MM-DD` | The follow-up queue for that day |
+
+A partner added through the API has no stage yet; record `identified` with
+`POST /partners/{id}/stage` to put it in the pipeline.
 
 To use your own cadence or holidays, copy `src/partner_followup/followups.toml`, edit
 it, and pass `--followups-config path/to/file.toml` to `followups` or `serve`.
