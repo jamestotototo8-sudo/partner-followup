@@ -1,8 +1,9 @@
-"""SQLite schema for partners, tags, contacts and the stage history.
+"""SQLite schema for partners, tags, contacts, the stage history and follow-up tasks.
 
 The stage history is append-only: SQLite triggers refuse UPDATE and DELETE
 on stage_events, so a partner's past can be corrected only by adding a new
-event, never by rewriting an old one.
+event, never by rewriting an old one. followup_tasks, the log of queue items
+marked done or snoozed, is append-only in the same way.
 """
 
 from __future__ import annotations
@@ -49,6 +50,25 @@ CREATE TABLE IF NOT EXISTS stage_events (
     reason     TEXT
 );
 
+-- One row per action taken on a follow-up queue item. stage_event_id and
+-- contact_id record what the item was based on when the action was taken
+-- (the partner's current stage event and latest contact); the action stops
+-- applying as soon as either changes, that is at the next contact or stage move.
+CREATE TABLE IF NOT EXISTS followup_tasks (
+    id             INTEGER PRIMARY KEY,
+    partner_id     INTEGER NOT NULL REFERENCES partners(id),
+    action         TEXT NOT NULL CHECK (action IN ('done', 'snoozed')),
+    acted_on       TEXT NOT NULL,                -- ISO date
+    due_on         TEXT NOT NULL,                -- due date of the item acted on
+    snooze_until   TEXT,                         -- ISO date; only for snoozed
+    note           TEXT NOT NULL DEFAULT '',
+    stage_event_id INTEGER NOT NULL REFERENCES stage_events(id),
+    contact_id     INTEGER REFERENCES contacts(id),
+    CHECK ((action = 'snoozed') = (snooze_until IS NOT NULL)),
+    CHECK (snooze_until IS NULL OR snooze_until > acted_on)
+);
+
+CREATE INDEX IF NOT EXISTS idx_followup_tasks_partner ON followup_tasks(partner_id, acted_on, id);
 CREATE INDEX IF NOT EXISTS idx_stage_events_partner ON stage_events(partner_id, entered_on, id);
 CREATE INDEX IF NOT EXISTS idx_contacts_partner ON contacts(partner_id, contacted_on);
 
@@ -62,6 +82,18 @@ CREATE TRIGGER IF NOT EXISTS stage_events_no_delete
 BEFORE DELETE ON stage_events
 BEGIN
     SELECT RAISE(ABORT, 'stage history is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS followup_tasks_no_update
+BEFORE UPDATE ON followup_tasks
+BEGIN
+    SELECT RAISE(ABORT, 'follow-up task history is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS followup_tasks_no_delete
+BEFORE DELETE ON followup_tasks
+BEGIN
+    SELECT RAISE(ABORT, 'follow-up task history is append-only');
 END;
 """
 

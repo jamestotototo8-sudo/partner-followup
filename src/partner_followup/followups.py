@@ -13,6 +13,13 @@ One extra check: in the `contacted` stage, if the latest contact is a
 reply from the partner, the stage is out of date, and the item is due
 from the day of the reply.
 
+A queue item can be marked done or snoozed (see tasks.py). A done item
+leaves the queue until the next contact or stage move; a snoozed item
+leaves it until the snooze date, or the first business day after it if
+that date is a weekend or holiday, and comes back due on that day. Like a
+done mark, a snooze lapses at the next contact or stage move, because the
+item it was set on no longer exists.
+
 Won and lost partners never appear. Nothing here sends a message: the
 queue is a list for a person to act on.
 """
@@ -83,6 +90,13 @@ def add_business_days(start: date, n: int, holidays: Collection[date] = ()) -> d
     return d
 
 
+def first_business_day_from(d: date, holidays: Collection[date] = ()) -> date:
+    """d itself if it is a business day, otherwise the next one."""
+    while not is_business_day(d, holidays):
+        d += timedelta(days=1)
+    return d
+
+
 def business_days_between(start: date, end: date, holidays: Collection[date] = ()) -> int:
     """Business days after `start` up to and including `end` (0 if end <= start)."""
     count = 0
@@ -107,6 +121,7 @@ class FollowUp:
     due_on: str
     business_days_overdue: int
     reason: str
+    snoozed_until: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -117,6 +132,25 @@ def _partner_records(conn: sqlite3.Connection) -> dict[int, dict]:
     for r in conn.execute("SELECT partner_id, tag FROM partner_tags ORDER BY tag"):
         partners[r["partner_id"]]["tags"].append(r["tag"])
     return partners
+
+
+def basis(conn: sqlite3.Connection, partner_id: int, cutoff: str) -> tuple[sqlite3.Row | None, sqlite3.Row | None]:
+    """The partner's current stage event and latest contact on `cutoff`.
+
+    A queue item is computed from these two rows, so they also identify it:
+    a done or snooze mark applies only while both are unchanged.
+    """
+    stage = conn.execute(
+        "SELECT id, stage, entered_on FROM stage_events WHERE partner_id = ? AND entered_on <= ?"
+        " ORDER BY entered_on DESC, id DESC LIMIT 1",
+        (partner_id, cutoff),
+    ).fetchone()
+    contact = conn.execute(
+        "SELECT id, contacted_on, direction, channel FROM contacts"
+        " WHERE partner_id = ? AND contacted_on <= ? ORDER BY contacted_on DESC, id DESC LIMIT 1",
+        (partner_id, cutoff),
+    ).fetchone()
+    return stage, contact
 
 
 def queue(
@@ -133,8 +167,8 @@ def queue(
     partners = _partner_records(conn)
     current = conn.execute(
         """
-        SELECT partner_id, stage, entered_on FROM (
-            SELECT partner_id, stage, entered_on,
+        SELECT id, partner_id, stage, entered_on FROM (
+            SELECT id, partner_id, stage, entered_on,
                    ROW_NUMBER() OVER (PARTITION BY partner_id ORDER BY entered_on DESC, id DESC) AS rn
             FROM stage_events WHERE entered_on <= ?
         ) WHERE rn = 1
@@ -147,11 +181,7 @@ def queue(
         if stage not in config.waits:
             continue
         wait, action = config.waits[stage].days, config.waits[stage].action
-        last = conn.execute(
-            "SELECT contacted_on, direction, channel FROM contacts"
-            " WHERE partner_id = ? AND contacted_on <= ? ORDER BY contacted_on DESC, id DESC LIMIT 1",
-            (row["partner_id"], cutoff),
-        ).fetchone()
+        _, last = basis(conn, row["partner_id"], cutoff)
         stage_since = date.fromisoformat(row["entered_on"])
         last_on = date.fromisoformat(last["contacted_on"]) if last else None
 
@@ -168,6 +198,24 @@ def queue(
             else:
                 since = f"in '{stage}' since {stage_since}, no contact logged"
             reason = f"{action}: {since}, wait is {wait} business days"
+        snoozed_until = None
+        task = conn.execute(
+            "SELECT action, acted_on, snooze_until, note, stage_event_id, contact_id FROM followup_tasks"
+            " WHERE partner_id = ? AND acted_on <= ? ORDER BY acted_on DESC, id DESC LIMIT 1",
+            (row["partner_id"], cutoff),
+        ).fetchone()
+        if (task is not None and task["stage_event_id"] == row["id"]
+                and task["contact_id"] == (last["id"] if last else None)):
+            if task["action"] == "done":
+                continue
+            back_on = first_business_day_from(date.fromisoformat(task["snooze_until"]), holidays)
+            if as_of < back_on:
+                continue
+            due = max(due, back_on)
+            snoozed_until = task["snooze_until"]
+            reason += f"; snoozed on {task['acted_on']} until {snoozed_until}"
+            if task["note"]:
+                reason += f" ({task['note']})"
         if due > as_of:
             continue
         partner = partners[row["partner_id"]]
@@ -185,6 +233,7 @@ def queue(
                 due_on=due.isoformat(),
                 business_days_overdue=business_days_between(due, as_of, holidays),
                 reason=reason,
+                snoozed_until=snoozed_until,
             )
         )
     items.sort(key=lambda f: (-f.business_days_overdue, -f.fit_score, f.name))

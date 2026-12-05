@@ -26,7 +26,8 @@ order, each with its own tests.
 1. Configurable follow-up waits and a holiday calendar (done: `followups.toml`)
 2. Typed API models and endpoints to add partners and log contacts (done: `POST /partners`,
    `POST /partners/{id}/contacts`)
-3. Follow-up tasks: snooze and mark done, with history
+3. Follow-up tasks: snooze and mark done, with history (done: `followup_tasks`,
+   `POST /partners/{id}/followup/done` and `/snooze`, `GET .../followup/history`)
 4. Filter partners by tag, stage and minimum fit score
 5. Google Sheets compatible CSV export with formula-injection protection
 6. Stronger duplicate detection on import

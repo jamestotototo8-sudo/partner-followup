@@ -15,3 +15,8 @@ All notable changes to this project are listed here.
   409 for a domain already on file or a contact already logged, 404 for an unknown partner.
 - `GET /partners/{id}` now includes each contact's `id`, returns `has_partner_program` and
   `warm_intro` as true/false instead of 1/0, and no longer repeats the domain as `partner_key`.
+- Follow-up queue items can be marked done (`POST /partners/{id}/followup/done`) or snoozed
+  to a date with a note (`POST /partners/{id}/followup/snooze`). A done item stays out of the
+  queue until the next contact or stage move; a snoozed item returns on its date, or the next
+  business day if that is a weekend or holiday. Every action is kept, append-only, and listed
+  by `GET /partners/{id}/followup/history`. Queue items back from a snooze show `snoozed_until`.

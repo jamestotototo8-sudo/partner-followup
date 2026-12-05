@@ -41,6 +41,12 @@ a shared spreadsheet. Three things go wrong:
   business days are Monday to Friday minus those holidays. The queue lists every partner whose wait has
   passed, the date it fell due, how many business days overdue it is, its fit score
   breakdown and a one-line reason.
+- **Done and snooze, with history.** A queue item can be marked done, or snoozed to a
+  date with a note saying why. A done item stays out of the queue until the next
+  contact or stage move is recorded. A snoozed item comes back on its date, or on the
+  next business day if that date is a weekend or holiday, and is due from that day.
+  Every action is kept in a `followup_tasks` table that, like the stage history, the
+  database refuses to edit or delete.
 - **CSV import.** Partners, stage history and contact log load from CSV files (the
   format a Google Sheet exports). Bad rows are skipped with the row number and reason;
   importing the same file twice changes nothing.
@@ -66,7 +72,7 @@ flowchart LR
         BPI["BPI 2017 log<br/>(4TU, real)"]
     end
     CSV --> IMP["importer<br/>row checks, rejections"]
-    IMP --> DB[("SQLite<br/>partners, tags, contacts,<br/>append-only stage_events")]
+    IMP --> DB[("SQLite<br/>partners, tags, contacts,<br/>append-only stage_events<br/>and followup_tasks")]
     PIPE["pipeline<br/>allowed moves"] --> DB
     RULE["fit_score.toml"] --> FIT["fit_score<br/>points + reasons"]
     WAITS["followups.toml<br/>waits + holidays"] --> FU
@@ -76,6 +82,8 @@ flowchart LR
     API -->|add partner, log contact| IMP
     FU --> CLI["CLI<br/>seed, followups, serve"]
     PIPE --> API
+    API -->|done, snooze| TASKS["tasks<br/>queue-item actions"]
+    TASKS --> DB
     BPI --> FETCH["scripts/fetch_bpi2017.py<br/>checksum, parse, sample"]
     FETCH --> EXT["data/extract/<br/>bpi2017_sample.csv"]
     EXT --> BPIMOD["bpi<br/>load, freeze at cutoff"]
@@ -83,10 +91,11 @@ flowchart LR
 
 | Module | One job |
 |---|---|
-| `db.py` | Schema; triggers make the stage history append-only |
+| `db.py` | Schema; triggers make the stage history and the follow-up task log append-only |
 | `fit_score.py` | Read the rule file, score a partner, explain each point |
 | `pipeline.py` | Stages, allowed moves, required reasons, history |
 | `followups.py` | Read waits and holidays, business-day due dates, the follow-up queue |
+| `tasks.py` | Mark a queue item done or snooze it, with the rules and the history |
 | `importer.py` | Field checks shared with the API, row-level rejections, safe re-import |
 | `bpi.py` | Parse the BPI 2017 log, load the extract, freeze it at a cutoff |
 | `api.py` | HTTP endpoints with typed request and response models; the OpenAPI `/docs` page is the interface |
@@ -143,6 +152,9 @@ Endpoints (all try-able from the `/docs` page):
 | `POST /partners/{id}/contacts` | Log a call, email, meeting, LinkedIn message or event (201; 404 if no such partner) |
 | `POST /partners/{id}/stage` | Move a partner to its next stage (409 if the move breaks a pipeline rule) |
 | `GET /followups?as_of=YYYY-MM-DD` | The follow-up queue for that day |
+| `POST /partners/{id}/followup/done` | Mark that day's follow-up done (409 if the partner is not in the queue that day) |
+| `POST /partners/{id}/followup/snooze` | Snooze it to a later date with a note (422 without a later date or a note) |
+| `GET /partners/{id}/followup/history` | Every done and snooze action for the partner, oldest first |
 
 A partner added through the API has no stage yet; record `identified` with
 `POST /partners/{id}/stage` to put it in the pipeline.

@@ -117,7 +117,36 @@ but stage is still contacted").
 The queue is sorted by how overdue an item is, then by fit score, so the most urgent,
 best-fitting partners come first.
 
-## 4. Importing from a spreadsheet
+## 4. Clearing the queue: done and snooze
+
+A queue nobody can clear gets ignored. So each item can be dealt with in one of two ways:
+
+- **Done.** You sent the follow-up (or decided it needs nothing more). The partner
+  leaves the queue and stays out until something new happens: a contact is logged or
+  the partner moves stage. From then on the normal waits apply. If you mark Kestrel
+  Launch Lab done on Friday 4 December and log the follow-up email on Monday
+  7 December, it is due again five business days later, on Monday 14 December.
+  If you never log a contact, it never comes back, which is why a done mark should go
+  with the contact it describes.
+- **Snooze.** Not now, but on a given date, with a note saying why ("their board meets
+  on 10 December"). The partner leaves the queue until that date. If the date is a
+  weekend or a holiday, it comes back on the next business day instead, so a snooze
+  to Saturday 12 December comes back on Monday 14 December, and a snooze to Christmas
+  Day (Friday 25 December) on Monday 28 December. On the day it returns it counts as
+  due that day, not as weeks overdue, and the reason line shows the snooze and its note.
+  If the partner replies while snoozed, the snooze ends at once: the reply is news.
+
+Two rules keep this honest. You can only act on a partner that is in the queue that
+day, because marking done a partner who is not due would quietly hide its next
+follow-up. And, as with stages, every action is a new line in a log that the database
+will not let anyone edit or delete, so you can always see what was put off, when, and
+why (`GET /partners/{id}/followup/history`).
+
+How does the app know "something new happened"? When you act, it records which stage
+entry and which contact the item was based on. As long as those two are still the
+latest, your action stands; as soon as either changes, the item is a new one.
+
+## 5. Importing from a spreadsheet
 
 Most people already have a sheet. The importer reads three CSV files (what Google
 Sheets or Excel export): partners, stage history, contact log. Each row is checked on
@@ -126,7 +155,7 @@ name) is skipped and reported with its row number and the reason; the good rows 
 load. Partners are matched by their web domain, so importing the same file twice does
 not create duplicates.
 
-## 5. Adding a partner or a contact without a spreadsheet
+## 6. Adding a partner or a contact without a spreadsheet
 
 The same records can be added one at a time through the API, from the `/docs` page.
 Adding a partner and logging a contact run exactly the same checks as a spreadsheet
@@ -154,7 +183,7 @@ Logging a contact moves the follow-up clock. If Quarry Street Accelerator, due s
 7 December. If Kestrel Launch Lab replies on 4 December while still in "contacted", it
 is flagged that same day as a reminder to record the response.
 
-## 6. The real data, and why it is loan applications
+## 7. The real data, and why it is loan applications
 
 The next part of the project (see the roadmap) is about pipeline numbers such as
 "what share of contacted partners end up won" and "how long does a partner sit in each
@@ -195,7 +224,11 @@ same endpoints. Building a custom front end would add work without adding a skil
 the project is meant to show.
 
 **Why SQLite?** It is one file, needs no server, and is enough for thousands of
-partners. The stage history rules are enforced inside it with triggers.
+partners. The stage history and follow-up log rules are enforced inside it with triggers.
+
+**Why can a snooze not simply hide a partner for good?** Because then the queue would
+stop being trustworthy: a snooze always has a return date and a written reason, and
+"done" only lasts until the next contact.
 
 **How do you know the numbers are right?** Each test uses a small example worked out
 by hand, like the Kestrel examples above, and checks the code gets the same answer.

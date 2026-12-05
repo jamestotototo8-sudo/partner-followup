@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Iterator
 
 from fastapi import Depends, FastAPI, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from . import __version__
 from .db import connect
@@ -22,11 +22,13 @@ from .importer import (CHANNELS, DIRECTIONS, RowError, clean_audience, clean_cha
                        clean_direction, clean_domain, clean_flag, clean_tags, clean_text,
                        find_partner, insert_contact, insert_partner)
 from .pipeline import IllegalTransition, current_stage, history, move
+from .tasks import TaskRefused, record, task_history
 
 DESCRIPTION = """
 A CRM-lite for partnership outreach. Partners carry tags and a fit score whose
 every point is explained; stage moves follow written rules and are kept as
-history; the follow-up queue says who to contact today and why.
+history; the follow-up queue says who to contact today and why. A queue item can
+be marked done or snoozed to a later date, and those actions are kept as history too.
 
 **This app never sends email.** The queue is a to-do list for a person.
 The demo database holds invented partners only.
@@ -50,6 +52,12 @@ KESTREL_HISTORY = [
     {"stage": "researched", "entered_on": "2026-11-03", "reason": None},
     {"stage": "contacted", "entered_on": "2026-11-04", "reason": None},
 ]
+
+
+# POST /partners/10/followup/snooze on the seeded demo data.
+TASK_EXAMPLE = {
+    "id": 1, "partner_id": 10, "action": "snoozed", "acted_on": "2026-12-04", "due_on": "2026-11-18",
+    "snooze_until": "2026-12-12", "back_on": "2026-12-14", "note": "their board meets on 10 December"}
 
 
 class FitLine(BaseModel):
@@ -154,6 +162,8 @@ class FollowUpItem(BaseModel):
     business_days_overdue: int = Field(description="Business days after due_on up to as_of; "
                                                    "weekends and holidays not counted.")
     reason: str
+    snoozed_until: date | None = Field(default=None, description="Set when the item is back from a snooze; "
+                                                                 "due_on is then the day it came back.")
 
 
 class FollowUpQueue(BaseModel):
@@ -164,7 +174,7 @@ class FollowUpQueue(BaseModel):
             "last_contact": "2026-11-11", "days_since_last_contact": 23, "due_on": "2026-11-18",
             "business_days_overdue": 11,
             "reason": "no reply yet; send a follow-up: last contact 2026-11-11 (out, linkedin), "
-                      "wait is 5 business days"}]}]})
+                      "wait is 5 business days", "snoozed_until": None}]}]})
 
     as_of: date
     count: int
@@ -283,6 +293,55 @@ class LoggedContact(Contact):
     partner_id: int
 
 
+class MarkDone(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{
+        "on": "2026-12-04", "note": "sent the case study by email"}]})
+
+    on: date = Field(description="Day the follow-up was dealt with; the partner must be in the queue that day.")
+    note: str = ""
+
+    @field_validator("note")
+    @classmethod
+    def _note(cls, v: str) -> str:
+        return v.strip()
+
+
+class Snooze(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{
+        "on": "2026-12-04", "until": "2026-12-12", "note": "their board meets on 10 December"}]})
+
+    on: date = Field(description="Day the item is snoozed; the partner must be in the queue that day.")
+    until: date = Field(description="Day to bring it back; a weekend or holiday moves it to the next business day.")
+    note: str = Field(description="Why it can wait; required.")
+
+    @field_validator("note")
+    @classmethod
+    def _note(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("a snooze needs a note saying why")
+        return v.strip()
+
+    @model_validator(mode="after")
+    def _later(self):
+        if self.until <= self.on:
+            raise ValueError(f"until {self.until} must be after on {self.on}")
+        return self
+
+
+class TaskAction(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [TASK_EXAMPLE]})
+
+    id: int
+    partner_id: int
+    action: str = Field(description="done or snoozed.")
+    acted_on: date
+    due_on: date = Field(description="Due date of the queue item when the action was taken.")
+    snooze_until: date | None
+    back_on: date | None = Field(description="First business day on or after snooze_until: "
+                                             "the day the item returns to the queue.")
+    note: str
+
+
 def create_app(db_path: str | Path, followups_config: str | Path | None = None) -> FastAPI:
     app = FastAPI(title="partner-followup", version=__version__, description=DESCRIPTION)
     rule = load_rule()
@@ -381,6 +440,40 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
             raise HTTPException(409, str(e)) from None
         conn.commit()
         return {"id": partner_id, "stage": current_stage(conn, partner_id), "history": history(conn, partner_id)}
+
+    task_responses = {**not_found,
+                      409: {"model": Problem, "description": "The partner is not in the queue that day, "
+                                                             "or the date is before its last action"}}
+
+    def act(conn, partner_id: int, action: str, on: date, until: date | None, note: str) -> dict:
+        partner_or_404(conn, partner_id)
+        try:
+            out = record(conn, partner_id, action, on, until, note, rule, config)
+        except TaskRefused as e:
+            raise HTTPException(409, str(e)) from None
+        conn.commit()
+        return out
+
+    @app.post("/partners/{partner_id}/followup/done", status_code=201, responses=task_responses,
+              summary="Mark a partner's follow-up done")
+    def mark_done(partner_id: int, body: MarkDone, conn: sqlite3.Connection = Depends(get_conn)) -> TaskAction:
+        """The item leaves the queue and stays out until the next contact or stage move is
+        recorded; the queue then works out the next due date from that."""
+        return act(conn, partner_id, "done", body.on, None, body.note)
+
+    @app.post("/partners/{partner_id}/followup/snooze", status_code=201, responses=task_responses,
+              summary="Snooze a partner's follow-up to a later date")
+    def snooze(partner_id: int, body: Snooze, conn: sqlite3.Connection = Depends(get_conn)) -> TaskAction:
+        """The item leaves the queue until `until` (the next business day if that is a weekend
+        or holiday) and comes back due that day. A contact or stage move before then ends the
+        snooze, because the item it was set on has changed."""
+        return act(conn, partner_id, "snoozed", body.on, body.until, body.note)
+
+    @app.get("/partners/{partner_id}/followup/history", responses=not_found,
+             summary="Every done and snooze action for a partner, oldest first")
+    def followup_history(partner_id: int, conn: sqlite3.Connection = Depends(get_conn)) -> list[TaskAction]:
+        partner_or_404(conn, partner_id)
+        return task_history(conn, partner_id, config)
 
     @app.get("/followups", summary="Who is due for a follow-up, and why")
     def followups(
