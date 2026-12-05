@@ -47,6 +47,12 @@ a shared spreadsheet. Three things go wrong:
   next business day if that date is a weekend or holiday, and is due from that day.
   Every action is kept in a `followup_tasks` table that, like the stage history, the
   database refuses to edit or delete.
+- **Segments.** `GET /partners` takes `tag`, `stage`, `min_fit` and `owner`, and
+  `GET /followups` takes `owner` and `min_fit`, so an associate can work one segment at
+  a time (for example "my fintech partners scoring 60 or more"). Every filter given must
+  hold (AND); repeating `tag` asks for partners carrying all the listed tags. Tags and
+  owners match regardless of case. Tags can be added and removed through the API, and
+  the response shows the new fit score, since some tags carry points.
 - **CSV import.** Partners, stage history and contact log load from CSV files (the
   format a Google Sheet exports). Bad rows are skipped with the row number and reason;
   importing the same file twice changes nothing.
@@ -96,6 +102,7 @@ flowchart LR
 | `pipeline.py` | Stages, allowed moves, required reasons, history |
 | `followups.py` | Read waits and holidays, business-day due dates, the follow-up queue |
 | `tasks.py` | Mark a queue item done or snooze it, with the rules and the history |
+| `segments.py` | The filter rule: tag, stage, minimum fit score and owner, all required to hold |
 | `importer.py` | Field checks shared with the API, row-level rejections, safe re-import |
 | `bpi.py` | Parse the BPI 2017 log, load the extract, freeze it at a cutoff |
 | `api.py` | HTTP endpoints with typed request and response models; the OpenAPI `/docs` page is the interface |
@@ -126,6 +133,13 @@ The most overdue is Kestrel Launch Lab: last outreach Wednesday 11 November, due
 business days later on 18 November, 11 business days overdue (Thanksgiving, 26 November,
 is not counted).
 
+**Segments on the same demo data, illustrative only** (`GET /partners` and
+`GET /followups?as_of=2026-12-04` with filters, checked in `tests/test_api_filters.py`
+against counts worked by hand): 5 of the 12 partners are tagged fintech, 2 carry both
+fintech and founders, and 2 are in `contacted`, owned by `jr` and score 50 or more
+(Quarry Street Accelerator 72, Summit Student Ventures 52). Of the 8 queue items on
+4 December, 3 belong to `kb` and 5 to `jr`; 2 of `jr`'s score 50 or more.
+
 Not measured yet: the naive versus censoring-aware metric comparison on the BPI
 replay. It is the main planned result and will be reported here whether or not the
 adjusted estimate wins.
@@ -146,12 +160,14 @@ Endpoints (all try-able from the `/docs` page):
 
 | Method and path | What it does |
 |---|---|
-| `GET /partners` | List partners with current stage and fit score |
+| `GET /partners?tag=&stage=&min_fit=&owner=` | List partners with current stage and fit score; every filter is optional |
+| `POST /partners/{id}/tags` | Add tags (stored in lower case); returns the partner with its new fit score |
+| `DELETE /partners/{id}/tags/{tag}` | Remove a tag, any case (404 if the partner does not have it) |
 | `GET /partners/{id}` | One partner: record, fit breakdown, stage history, contacts |
 | `POST /partners` | Add a partner (201; 409 if the domain is already on file) |
 | `POST /partners/{id}/contacts` | Log a call, email, meeting, LinkedIn message or event (201; 404 if no such partner) |
 | `POST /partners/{id}/stage` | Move a partner to its next stage (409 if the move breaks a pipeline rule) |
-| `GET /followups?as_of=YYYY-MM-DD` | The follow-up queue for that day |
+| `GET /followups?as_of=YYYY-MM-DD&owner=&min_fit=` | The follow-up queue for that day, optionally one owner's or above a fit score |
 | `POST /partners/{id}/followup/done` | Mark that day's follow-up done (409 if the partner is not in the queue that day) |
 | `POST /partners/{id}/followup/snooze` | Snooze it to a later date with a note (422 without a later date or a note) |
 | `GET /partners/{id}/followup/history` | Every done and snooze action for the partner, oldest first |
@@ -178,6 +194,9 @@ pip install playwright && python scripts/screenshot_docs.py   # re-take the scre
   holidays is still counted on the team's calendar.
 - The fit score weights are a judgement written down in a file, not learned from
   outcomes. The value is that they are visible and can be argued with.
+- Re-importing a partners CSV sets each partner's tags back to what the sheet says,
+  so a tag added through the API is lost if it is not also added to the sheet.
+- A filter on stage takes one stage at a time; "contacted or responded" needs two calls.
 - No users, logins or permissions: it is a single-user tool on a local database.
 - The BPI 2017 log is loan applications, not partnerships. It can show whether the
   metric arithmetic handles open cases correctly; it cannot show how partnership
