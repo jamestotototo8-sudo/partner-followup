@@ -1,0 +1,85 @@
+"""Command line: seed the demo database, print the follow-up queue, start the API."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import date
+from pathlib import Path
+
+from .db import connect
+from .followups import queue
+from .importer import import_folder
+
+DEMO_FOLDER = Path(__file__).resolve().parents[2] / "data" / "demo"
+
+
+def cmd_seed(args) -> int:
+    db = Path(args.db)
+    if db.exists():
+        if not args.replace:
+            print(f"{db} already exists; use --replace to rebuild it", file=sys.stderr)
+            return 1
+        db.unlink()
+    conn = connect(db)
+    reports = import_folder(conn, args.folder)
+    for r in reports:
+        print(f"{r.source}: {r.rows} rows, {r.inserted} inserted, {r.updated} updated, "
+              f"{r.unchanged} unchanged, {len(r.rejected)} rejected")
+        for row, why in r.rejected:
+            print(f"  row {row}: {why}")
+    return 0
+
+
+def cmd_followups(args) -> int:
+    conn = connect(args.db)
+    as_of = date.fromisoformat(args.as_of) if args.as_of else date.today()
+    items = queue(conn, as_of)
+    if args.json:
+        print(json.dumps([i.as_dict() for i in items], indent=2))
+        return 0
+    print(f"Follow-ups due on {as_of}: {len(items)}")
+    for i in items:
+        print(f"- {i.name} [{i.stage}, fit {i.fit_score}] due {i.due_on}, "
+              f"{i.business_days_overdue} business days overdue: {i.reason}")
+    return 0
+
+
+def cmd_serve(args) -> int:
+    import uvicorn
+
+    from .api import create_app
+
+    uvicorn.run(create_app(args.db), host=args.host, port=args.port)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="partner-followup", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    seed = sub.add_parser("seed", help="build a database from a folder of CSVs (default: the invented demo data)")
+    seed.add_argument("--db", default="demo.db")
+    seed.add_argument("--folder", default=str(DEMO_FOLDER))
+    seed.add_argument("--replace", action="store_true", help="delete the database first if it exists")
+    seed.set_defaults(func=cmd_seed)
+
+    fu = sub.add_parser("followups", help="print the follow-up queue")
+    fu.add_argument("--db", default="demo.db")
+    fu.add_argument("--as-of", help="YYYY-MM-DD, default today")
+    fu.add_argument("--json", action="store_true")
+    fu.set_defaults(func=cmd_followups)
+
+    serve = sub.add_parser("serve", help="start the API; open /docs in a browser")
+    serve.add_argument("--db", default="demo.db")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+    serve.set_defaults(func=cmd_serve)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

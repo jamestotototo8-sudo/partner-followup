@@ -1,0 +1,67 @@
+"""End to end: seed the invented demo data, then call the API like a user would."""
+
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from partner_followup.api import create_app
+from partner_followup.cli import main
+
+DEMO = Path(__file__).resolve().parents[1] / "data" / "demo"
+
+
+@pytest.fixture
+def client(tmp_path):
+    db = tmp_path / "demo.db"
+    assert main(["seed", "--db", str(db), "--folder", str(DEMO)]) == 0
+    return TestClient(create_app(db))
+
+
+def test_followup_queue_for_a_fixed_day(client):
+    body = client.get("/followups", params={"as_of": "2026-12-04"}).json()
+    assert body["as_of"] == "2026-12-04"
+    assert body["count"] == 8
+    first = body["items"][0]
+    # Kestrel: last outreach Wed 11 Nov + 5 business days = Wed 18 Nov;
+    # 19 Nov .. 4 Dec holds 12 business days.
+    assert first["name"] == "Kestrel Launch Lab"
+    assert first["due_on"] == "2026-11-18"
+    assert first["business_days_overdue"] == 12
+    assert first["days_since_last_contact"] == 23
+    assert sum(l["points"] for l in first["fit_lines"]) == first["fit_score"] == 50
+    names = {i["name"] for i in body["items"]}
+    assert "Harborview Founders Collective" not in names  # won
+    assert "Riverbend Makers Hub" not in names  # identified only, no follow-up rule
+
+
+def test_partner_detail_has_breakdown_history_and_contacts(client):
+    partners = client.get("/partners").json()
+    assert len(partners) == 12
+    harbor = next(p for p in partners if p["name"].startswith("Harborview"))
+    # accelerator 25 + audience 6200 20 + warm 15 + programme 10 + Bay Area 10
+    # + tags founders 5 + fintech 10 = 95
+    assert harbor["stage"] == "won" and harbor["fit_score"] == 95
+    detail = client.get(f"/partners/{harbor['id']}").json()
+    assert [h["stage"] for h in detail["history"]][-1] == "won"
+    assert len(detail["contacts"]) == 5
+    assert detail["fit"]["max_total"] == 100
+
+
+def test_stage_move_through_api(client):
+    partners = client.get("/partners").json()
+    river = next(p for p in partners if p["name"] == "Riverbend Makers Hub")
+    bad = client.post(f"/partners/{river['id']}/stage", json={"stage": "won", "on": "2026-12-04"})
+    assert bad.status_code == 409 and "cannot move" in bad.json()["detail"]
+    ok = client.post(f"/partners/{river['id']}/stage", json={"stage": "researched", "on": "2026-12-04"})
+    assert ok.status_code == 200 and ok.json()["stage"] == "researched"
+    assert client.get("/partners/9999").status_code == 404
+
+
+def test_seed_refuses_to_overwrite(tmp_path, capsys):
+    db = tmp_path / "x.db"
+    assert main(["seed", "--db", str(db), "--folder", str(DEMO)]) == 0
+    assert main(["seed", "--db", str(db), "--folder", str(DEMO)]) == 1
+    assert main(["seed", "--db", str(db), "--folder", str(DEMO), "--replace"]) == 0
+    out = capsys.readouterr().out
+    assert "partners.csv: 12 rows, 12 inserted" in out
