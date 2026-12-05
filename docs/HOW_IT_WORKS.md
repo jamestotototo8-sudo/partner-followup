@@ -436,6 +436,55 @@ compute both estimates, then compare them with what really happened. This tests 
 arithmetic; it says nothing about how partnerships themselves behave, and the README
 says so.
 
+### Turning loan statuses into pipeline stages
+
+The log does not speak in stages. It records ten statuses, such as "A_Complete" or
+"A_Incomplete", some of which happen several times. Before any pipeline number can be
+computed, each status has to be placed in a stage, the same way a sales team agrees
+what "qualified" means before it reports conversion. The project uses five:
+
+| Stage | Statuses in it | Partner pipeline equivalent, roughly |
+|---|---|---|
+| created | Create Application, Submitted, Concept | identified |
+| accepted | Accepted (the bank will make an offer) | researched |
+| offer_sent | Complete (offer sent; the customer must act) | contacted |
+| validating | Validating, Incomplete (documents checked, sometimes sent back) | meeting / proposal |
+| won | Pending (loan to be paid out) | won |
+| lost | Denied (bank) or Cancelled (customer or timeout) | lost |
+
+Three judgement calls, each explained in `docs/DATA.md`:
+
+1. **Statuses with no decision are merged.** Create, Submitted and Concept happen
+   within seconds of each other; three stages lasting seconds would only add noise.
+2. **Back-and-forth is one stay.** "Incomplete" sends the documents back to the
+   customer, then "Validating" starts again. Counting each round as a new stage
+   would make cases move backwards, which a pipeline does not do, so the whole loop
+   is one stay in `validating`.
+3. **A case with neither won nor lost is open.** That is the censored case the
+   corrected metrics are built for: 98 of the 31,509 applications at the end of the log.
+
+**Worked example (a real application from the sample, Application_37839400):**
+
+| Date (UTC) | Status | Stage |
+|---|---|---|
+| 4 Jan 2016 | Create Application, Concept, Accepted | created, then accepted |
+| 9 Jan | Complete | offer_sent |
+| 2 Feb | Validating, Incomplete | validating |
+| 3 Feb | Validating, Pending | validating (no change), then won |
+
+So it spent 0 days in created (entered and left on 4 January), 5 days in accepted
+(4 to 9 January), 24 days in offer_sent (9 January to 2 February) and 1 day in
+validating, and was won.
+
+One finding from the mapping is worth knowing: of the 9,307 applications cancelled
+straight after the offer was sent, 7,124 were cancelled exactly 31 days later. That is
+a rule (no answer, application closed), not 7,124 separate decisions. A partner
+pipeline often has the same thing: "no reply in a month, mark lost". It means a
+conversion window shorter than a month cannot see most of the losses.
+
+Once mapped, the loan cases go through exactly the same metric code as the partners;
+`python -m partner_followup bpi-stages` prints the result.
+
 ## Questions you might be asked
 
 **What are the codes 404, 409 and 422?** Standard web answers: 404 means the thing
@@ -483,6 +532,13 @@ open partners ("at least 30 days") instead of waiting or guessing.
 
 **Why show the naive numbers at all if they are biased?** Because they are the numbers
 people already quote. A correction is only convincing next to the thing it corrects.
+
+**Why map loan statuses yourself instead of using the log as it is?** The metric code
+only understands "entered this stage on this date". Someone has to decide which status
+counts as which stage, and that decision changes the numbers: if "Incomplete" were its
+own stage, cases would bounce back and forth and conversion would be meaningless. The
+decision is written down with its reasons so it can be challenged, the same as the fit
+score.
 
 **Does it email partners?** No. There is a test that fails if any mail-sending code or
 library is ever added.

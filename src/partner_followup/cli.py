@@ -1,4 +1,4 @@
-"""Command line: seed the demo database, export it to CSV, print the follow-up queue and pipeline metrics, start the API."""
+"""Command line: seed the demo database, export it to CSV, print the follow-up queue and pipeline metrics, map the BPI 2017 log onto stages, start the API."""
 
 from __future__ import annotations
 
@@ -12,10 +12,12 @@ from .db import connect
 from .export import export_folder
 from .followups import load_config, queue
 from .importer import import_folder
-from . import censoring
+from . import bpi_stages, censoring
+from .bpi import load_events
 from .metrics import conversion, report, response, time_in_stage
 
 DEMO_FOLDER = Path(__file__).resolve().parents[2] / "data" / "demo"
+BPI_SAMPLE = Path(__file__).resolve().parents[2] / "data" / "extract" / "bpi2017_sample.csv"
 
 
 def cmd_seed(args) -> int:
@@ -87,6 +89,37 @@ def cmd_metrics(args) -> int:
     return 0
 
 
+def cmd_bpi_stages(args) -> int:
+    if args.window < 1:
+        print("--window must be at least 1 day", file=sys.stderr)
+        return 1
+    cases = bpi_stages.map_cases(load_events(args.events))
+    conn = bpi_stages.load_database(cases)
+    as_of = date.fromisoformat(args.as_of) if args.as_of else censoring.latest_date(conn)
+    line, timed = bpi_stages.BPI_LINE, bpi_stages.BPI_TIMED
+    if args.json:
+        print(json.dumps({
+            "outcomes": bpi_stages.outcome_counts(cases),
+            "reached": bpi_stages.reached_counts(cases),
+            "ignored_after_outcome": sum(c.ignored_after_outcome for c in cases),
+            "conversion": conversion(conn), "time_in_stage": time_in_stage(conn),
+            "censoring_aware": {
+                "as_of": None if as_of is None else as_of.isoformat(),
+                "window_days": args.window,
+                "matured_conversion": censoring.matured_conversion(conn, as_of, args.window, line),
+                "km_time_in_stage": censoring.km_time_in_stage(conn, as_of, timed),
+            },
+        }, indent=2))
+        return 0
+    print(f"BPI 2017 loan applications from {Path(args.events).name} (not partnership data)")
+    print(bpi_stages.summary(cases))
+    print()
+    print(report(conn, unit="applications", with_response=False))
+    print()
+    print(censoring.report(conn, as_of, args.window, line, timed, unit="applications"))
+    return 0
+
+
 def cmd_serve(args) -> int:
     import uvicorn
 
@@ -129,6 +162,17 @@ def main(argv: list[str] | None = None) -> int:
                      help="days a cohort needs to count as matured (default %(default)s)")
     met.add_argument("--json", action="store_true")
     met.set_defaults(func=cmd_metrics)
+
+    bpi = sub.add_parser("bpi-stages", help="map BPI 2017 application statuses onto pipeline stages "
+                                            "and run the same metrics on them")
+    bpi.add_argument("--events", default=str(BPI_SAMPLE),
+                     help="application-event CSV from scripts/fetch_bpi2017.py (default: the committed sample)")
+    bpi.add_argument("--as-of", help="YYYY-MM-DD for the censoring-aware figures "
+                                     "(default: the last date in the log)")
+    bpi.add_argument("--window", type=int, default=censoring.DEFAULT_WINDOW_DAYS,
+                     help="days a cohort needs to count as matured (default %(default)s)")
+    bpi.add_argument("--json", action="store_true")
+    bpi.set_defaults(func=cmd_bpi_stages)
 
     serve = sub.add_parser("serve", help="start the API; open /docs in a browser")
     serve.add_argument("--db", default="demo.db")

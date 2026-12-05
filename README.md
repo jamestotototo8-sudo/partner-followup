@@ -6,7 +6,8 @@ partner through the outreach pipeline, and lists who needs a follow-up today and
 It never sends email: the follow-up queue is a to-do list for a person.
 
 Status: foundation (v0.1.0). The naive pipeline metrics and their censoring-aware
-versions (matured cohorts and Kaplan-Meier) are built; the replay test on real data
+versions (matured cohorts and Kaplan-Meier) are built, and the real BPI 2017 log is
+mapped onto pipeline stages so the same metric code runs on it; the replay test
 described below under Approach is planned, not built yet; see
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -100,12 +101,18 @@ a shared spreadsheet. Three things go wrong:
   or below (the midpoint to the next exit if it lands exactly on one half, so with
   nothing open it equals the ordinary median). Survival is kept as exact fractions,
   and the table behind each median is in the `--json` output.
-- **Real data for the metric test (planned).** No public dataset holds real partnership
+- **Real data for the metric test.** No public dataset holds real partnership
   pipelines, so the metric code will be checked on the BPI Challenge 2017 loan
-  application log: real, anonymised, timestamped stage histories. The plan is to freeze
-  that log at past dates, compute naive and censoring-aware conversion and time in
-  stage, and compare both with what happened later. That log is loan applications,
-  not partnerships. The fetch script and a cached sample are in place now.
+  application log: real, anonymised, timestamped stage histories. That log is loan
+  applications, not partnerships. Its ten application statuses are mapped onto five
+  ordered stages, `created -> accepted -> offer_sent -> validating -> won`, with
+  `A_Denied` and `A_Cancelled` as lost and every other case open; the
+  `Incomplete`/`Validating` back-and-forth counts as one stay, so cases only move
+  forward. The table and the reason for each line are in
+  [docs/DATA.md](docs/DATA.md). The metric views and `censoring.py` take the stage
+  line as a parameter, so the mapped log goes through the same code as the partners
+  (`python -m partner_followup bpi-stages`). Still planned: freezing the log at past
+  dates and comparing naive and censoring-aware estimates with what happened later.
 
 ## Architecture
 
@@ -137,6 +144,8 @@ flowchart LR
     BPI --> FETCH["scripts/fetch_bpi2017.py<br/>checksum, parse, sample"]
     FETCH --> EXT["data/extract/<br/>bpi2017_sample.csv"]
     EXT --> BPIMOD["bpi<br/>load, freeze at cutoff"]
+    BPIMOD --> MAP["bpi_stages<br/>statuses to stages,<br/>won / lost / open"]
+    MAP -->|same stage line shape| MET
 ```
 
 | Module | One job |
@@ -152,8 +161,9 @@ flowchart LR
 | `metrics.py` | The naive conversion, time in stage and response rate SQL views, and a text report of them |
 | `censoring.py` | Matured-cohort conversion and Kaplan-Meier time in stage as of a date, in plain Python |
 | `bpi.py` | Parse the BPI 2017 log, load the extract, freeze it at a cutoff |
+| `bpi_stages.py` | Map BPI application statuses onto ordered stages ending won, lost or open, and load them for the metric code |
 | `api.py` | HTTP endpoints with typed request and response models; the OpenAPI `/docs` page is the interface |
-| `cli.py` | `seed`, `export`, `followups`, `metrics`, `serve` |
+| `cli.py` | `seed`, `export`, `followups`, `metrics`, `bpi-stages`, `serve` |
 
 ## Results
 
@@ -255,6 +265,28 @@ The ten-partner test history gives values worked out by hand in the test comment
 conversion from contacted to responded 6 of 8 (75%), median time in contacted 7 days
 (in proposal 15, the mean of the two middle stays 14 and 16), response rate 7 of 8.
 
+**BPI 2017 statuses mapped onto stages** (`python -m partner_followup bpi-stages
+--events data/raw/bpi2017_application_events.csv` after the fetch script; the sample
+figures, from `bpi-stages` alone, are checked in `tests/test_bpi_stages.py`). Loan
+applications, not partnerships:
+
+| | Sample | Full log |
+|---|---|---|
+| Applications | 651 | 31,509 |
+| Won (`A_Pending`) | 368 | 17,228 |
+| Lost (`A_Denied` or `A_Cancelled`) | 281 | 14,183 |
+| Open when the log ends | 2 | 98 |
+
+Every case starts in `created`, only moves forward and ends won, lost or open; one
+event in the full log (a second `A_Denied` on an already denied case) falls after an
+outcome and is ignored. On the full log the naive conversion from `offer_sent` to
+`validating` is 69.7% (21,870 of 31,362) and from `validating` to `won` 78.8%; the
+median time in `offer_sent` is 10 calendar days both naively and by Kaplan-Meier as of
+1 February 2017, because only 53 of 31,362 offer stays are still open at the end of the
+log. 7,124 of the 9,307 applications cancelled straight from `offer_sent` were cancelled
+exactly 31 days after the offer, which looks like an automatic timeout. These are
+descriptions of the mapped log, not yet the replay comparison.
+
 Not measured yet: the naive versus censoring-aware metric comparison on the BPI
 replay. It is the main planned result and will be reported here whether or not the
 adjusted estimate wins.
@@ -270,6 +302,7 @@ python -m partner_followup seed --db demo.db          # load the invented demo p
 python -m partner_followup followups --db demo.db --as-of 2026-12-04
 python -m partner_followup export --db demo.db --folder sheet   # partners.csv, stages.csv, contacts.csv
 python -m partner_followup metrics --db demo.db --as-of 2026-12-04   # naive and censoring-aware metrics (--window, --json)
+python -m partner_followup bpi-stages                 # BPI 2017 sample mapped onto stages, same metrics
 python -m partner_followup serve --db demo.db         # then open http://127.0.0.1:8000/docs
 ```
 
@@ -300,6 +333,7 @@ Optional:
 
 ```
 python scripts/fetch_bpi2017.py        # download the real BPI 2017 log (about 30 MB) and rebuild the extract
+python -m partner_followup bpi-stages --events data/raw/bpi2017_application_events.csv   # the full log
 pip install playwright && python scripts/screenshot_docs.py   # re-take the screenshot (uses Google Chrome)
 ```
 
@@ -351,6 +385,10 @@ pip install playwright && python scripts/screenshot_docs.py   # re-take the scre
 - The BPI 2017 log is loan applications, not partnerships. It can show whether the
   metric arithmetic handles open cases correctly; it cannot show how partnership
   pipelines behave.
+- The BPI stage mapping is a judgement, written down in docs/DATA.md. It drops offer and
+  workflow events and the time of day, so a stage entered and left on the same day
+  lasts 0 days, and the payout after `A_Pending` is not in the log, so "won" means
+  approved for payout.
 - The demo partners are invented. No number from them says anything about real outreach.
 - The app does not send email and has no code path that could (a test checks this).
 

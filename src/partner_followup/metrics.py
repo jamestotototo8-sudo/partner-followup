@@ -40,12 +40,18 @@ MAIN_LINE = ("identified", "researched", "contacted", "responded", "meeting", "p
 # Stages a partner can leave; won and lost are final, so they have no time in stage.
 TIMED_STAGES = MAIN_LINE[:-1] + ("parked",)
 
-_STEPS = ",\n        ".join(
-    f"({i}, '{a}', '{b}')" for i, (a, b) in enumerate(zip(MAIN_LINE, MAIN_LINE[1:]), start=1)
-)
-_TIMED = ",\n        ".join(f"({i}, '{s}')" for i, s in enumerate(TIMED_STAGES, start=1))
 
-VIEWS = f"""
+def views_sql(line: tuple[str, ...] = MAIN_LINE, timed: tuple[str, ...] = TIMED_STAGES) -> str:
+    """The view definitions for a pipeline whose main line of stages is `line`.
+
+    The partner pipeline is the default; the BPI 2017 replay passes its own
+    stages (bpi_stages.BPI_LINE) so the same SQL measures both.
+    """
+    steps = ",\n        ".join(
+        f"({i}, '{a}', '{b}')" for i, (a, b) in enumerate(zip(line, line[1:]), start=1)
+    )
+    timed_rows = ",\n        ".join(f"({i}, '{s}')" for i, s in enumerate(timed, start=1))
+    return f"""
 DROP VIEW IF EXISTS response_rate;
 DROP VIEW IF EXISTS stage_time;
 DROP VIEW IF EXISTS stage_conversion;
@@ -63,7 +69,7 @@ FROM stage_events;
 CREATE VIEW stage_conversion AS
 WITH steps(position, from_stage, to_stage) AS (
     VALUES
-        {_STEPS}
+        {steps}
 ),
 counts AS (
     SELECT
@@ -87,7 +93,7 @@ FROM counts;
 CREATE VIEW stage_time AS
 WITH stages(position, stage) AS (
     VALUES
-        {_TIMED}
+        {timed_rows}
 ),
 finished AS (
     SELECT stage, julianday(left_on) - julianday(entered_on) AS days
@@ -147,9 +153,13 @@ FROM flagged;
 """
 
 
-def create_views(conn: sqlite3.Connection) -> None:
+VIEWS = views_sql()
+
+
+def create_views(conn: sqlite3.Connection, line: tuple[str, ...] = MAIN_LINE,
+                 timed: tuple[str, ...] = TIMED_STAGES) -> None:
     """(Re)create the metric views; they hold no data, so this is always safe."""
-    conn.executescript(VIEWS)
+    conn.executescript(views_sql(line, timed))
 
 
 def conversion(conn: sqlite3.Connection) -> list[dict]:
@@ -182,9 +192,9 @@ def _days(x: float | None) -> str:
     return "-" if x is None else f"{x:g}"
 
 
-def report(conn: sqlite3.Connection) -> str:
-    """The three views as plain text tables."""
-    lines = ["Stage conversion (naive snapshot: partners still in the stage count as not converted)"]
+def report(conn: sqlite3.Connection, unit: str = "partners", with_response: bool = True) -> str:
+    """The views as plain text tables. `unit` names what moves through the stages."""
+    lines = [f"Stage conversion (naive snapshot: {unit} still in the stage count as not converted)"]
     lines.append(f"  {'step':<26} {'entered':>7} {'moved on':>8} {'still in':>8} {'conversion':>10}")
     for r in conversion(conn):
         step = f"{r['from_stage']} -> {r['to_stage']}"
@@ -197,6 +207,8 @@ def report(conn: sqlite3.Connection) -> str:
         mean = "-" if r["mean_days"] is None else f"{r['mean_days']:.1f}"
         lines.append(f"  {r['stage']:<12} {r['finished_spells']:>8} {r['still_open']:>5} "
                      f"{_days(r['median_days']):>7} {mean:>7}")
+    if not with_response:
+        return "\n".join(lines)
     lines.append("")
     rr = response(conn)
     lines.append(f"Response rate: {rr['responded_partners']} of {rr['contacted_partners']} partners "
