@@ -72,7 +72,10 @@ quietly rewrite dates, "average time in stage" would mean nothing.
 
 ## 3. The follow-up queue
 
-Each stage has a waiting time, counted in business days (Monday to Friday):
+Each stage has a waiting time, counted in business days: Monday to Friday, minus
+public holidays. Both the waits and the holidays are written in one file,
+`src/partner_followup/followups.toml`, so a team with a faster or slower cadence edits
+the numbers there instead of the code. The shipped waits are:
 
 | Stage | Wait | What to do when it runs out |
 |---|---|---|
@@ -83,14 +86,29 @@ Each stage has a waiting time, counted in business days (Monday to Friday):
 | proposal | 5 | ask for a decision |
 | parked | 20 | look at it again |
 
+A stage left out of the file never shows up in the queue (that is why "identified" has
+no wait: nobody follows up a partner who has not been researched yet).
+
+The holiday list ships with the 2026 US federal holidays, such as Thanksgiving on
+Thursday 26 November. A holiday is treated exactly like a Saturday: it does not count
+towards the wait, and it does not count as a day overdue. A team elsewhere replaces the
+list with its own dates, or leaves it empty to skip weekends only.
+
 The clock starts at the last contact with the partner, or when the partner entered
 its current stage if that is later.
 
 **Worked example: Kestrel Launch Lab again.** Its last contact was a LinkedIn message
 on Wednesday 11 November 2026, and it is in "contacted". Five business days later is
 Wednesday 18 November, so that is the due date. On Friday 4 December the queue shows
-it as 12 business days overdue: 19, 20, 23, 24, 25, 26, 27 and 30 November, and
-1, 2, 3 and 4 December. The weekend days are not counted.
+it as 11 business days overdue: 19, 20, 23, 24, 25, 27 and 30 November, and
+1, 2, 3 and 4 December. The weekend days and Thanksgiving (26 November) are not counted.
+
+**Worked example: a wait that crosses a weekend and a holiday.** Quarry Street
+Accelerator (invented) was last emailed on Thursday 19 November and is in "contacted",
+so it waits five business days: Friday 20 (1), the weekend is skipped, Monday 23 (2),
+Tuesday 24 (3), Wednesday 25 (4), Thanksgiving is skipped, Friday 27 (5). It falls due
+on Friday 27 November. Without the holiday it would have fallen due on Thanksgiving
+itself, a day nobody is at work to send it.
 
 One extra check: if a partner is still "contacted" but the last contact was a reply
 from them, the record is out of date. The queue flags it at once ("reply received,

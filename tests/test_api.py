@@ -1,5 +1,6 @@
 """End to end: seed the invented demo data, then call the API like a user would."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -24,10 +25,10 @@ def test_followup_queue_for_a_fixed_day(client):
     assert body["count"] == 8
     first = body["items"][0]
     # Kestrel: last outreach Wed 11 Nov + 5 business days = Wed 18 Nov;
-    # 19 Nov .. 4 Dec holds 12 business days.
+    # 19 Nov .. 4 Dec holds 12 weekdays, minus Thanksgiving (Thu 26 Nov) = 11.
     assert first["name"] == "Kestrel Launch Lab"
     assert first["due_on"] == "2026-11-18"
-    assert first["business_days_overdue"] == 12
+    assert first["business_days_overdue"] == 11
     assert first["days_since_last_contact"] == 23
     assert sum(l["points"] for l in first["fit_lines"]) == first["fit_score"] == 50
     names = {i["name"] for i in body["items"]}
@@ -65,3 +66,20 @@ def test_seed_refuses_to_overwrite(tmp_path, capsys):
     assert main(["seed", "--db", str(db), "--folder", str(DEMO), "--replace"]) == 0
     out = capsys.readouterr().out
     assert "partners.csv: 12 rows, 12 inserted" in out
+
+
+def test_followups_command_reads_a_team_config(tmp_path, capsys):
+    db = tmp_path / "demo.db"
+    assert main(["seed", "--db", str(db), "--folder", str(DEMO)]) == 0
+    team = tmp_path / "team.toml"
+    # Only the contacted stage is followed up, after 3 business days, with no holidays.
+    team.write_text('[waits]\ncontacted = { days = 3, action = "chase the reply" }\n')
+    capsys.readouterr()
+    assert main(["followups", "--db", str(db), "--as-of", "2026-12-04", "--json",
+                 "--followups-config", str(team)]) == 0
+    items = json.loads(capsys.readouterr().out)
+    kestrel = next(i for i in items if i["name"] == "Kestrel Launch Lab")
+    # Wed 11 Nov + 3 = Mon 16 Nov; 17 Nov .. 4 Dec = 14 weekdays, Thanksgiving counts here.
+    assert kestrel["due_on"] == "2026-11-16"
+    assert kestrel["business_days_overdue"] == 14
+    assert {i["stage"] for i in items} == {"contacted"}
