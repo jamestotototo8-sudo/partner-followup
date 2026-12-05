@@ -12,12 +12,15 @@ from pathlib import Path
 from typing import Iterator
 
 from fastapi import Depends, FastAPI, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import __version__
 from .db import connect
 from .fit_score import load_rule, score
 from .followups import load_config, queue
+from .importer import (CHANNELS, DIRECTIONS, RowError, clean_audience, clean_channel, clean_date,
+                       clean_direction, clean_domain, clean_flag, clean_tags, clean_text,
+                       find_partner, insert_contact, insert_partner)
 from .pipeline import IllegalTransition, current_stage, history, move
 
 DESCRIPTION = """
@@ -172,6 +175,114 @@ class Problem(BaseModel):
     detail: str
 
 
+# Request bodies for adding records. Each check calls the same function the
+# CSV importer uses, so the API accepts and refuses exactly what a sheet row
+# would, with the same message. Unknown fields are refused too, so a typo
+# such as "warmintro" is reported instead of silently ignored.
+
+def _date_or_text(value, column: str):
+    return clean_date(value, column) if isinstance(value, str) else value
+
+
+class NewPartner(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{
+        "name": "Juniper Robotics Club", "domain": "juniper-robotics.example",
+        "category": "university_club", "region": "Boston", "audience_size": 450,
+        "has_partner_program": False, "warm_intro": True, "owner": "kb",
+        "created_on": "2026-12-04", "tags": ["students"]}]})
+
+    name: str
+    domain: str = Field(description="Web domain such as name.example; one partner per domain.")
+    category: str = Field(description="For example accelerator, university_club, coworking, "
+                                      "developer_community, media; anything else scores as other.")
+    region: str | None = None
+    audience_size: int | None = Field(default=None, description="Whole number of 0 or more; null if unknown.")
+    has_partner_program: bool = False
+    warm_intro: bool = False
+    owner: str | None = None
+    created_on: date = Field(default_factory=date.today, description="Defaults to today.")
+    tags: list[str] = []
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        return clean_text(v, "name")
+
+    @field_validator("category")
+    @classmethod
+    def _category(cls, v: str) -> str:
+        return clean_text(v, "category").lower()
+
+    @field_validator("domain")
+    @classmethod
+    def _domain(cls, v: str) -> str:
+        return clean_domain(v)
+
+    @field_validator("region", "owner")
+    @classmethod
+    def _optional_text(cls, v: str | None) -> str | None:
+        return (v or "").strip() or None
+
+    @field_validator("audience_size", mode="before")
+    @classmethod
+    def _audience(cls, v):
+        return clean_audience(v)
+
+    @field_validator("has_partner_program", "warm_intro", mode="before")
+    @classmethod
+    def _flags(cls, v, info):
+        return bool(clean_flag(v, info.field_name)) if isinstance(v, str) else v
+
+    @field_validator("created_on", mode="before")
+    @classmethod
+    def _created(cls, v):
+        return _date_or_text(v, "created_on")
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, v: list[str]) -> list[str]:
+        for tag in v:
+            if ";" in tag:
+                raise RowError(f"tag '{tag}' contains ';', which separates tags in the CSV format")
+        return clean_tags(v)
+
+
+class NewContact(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{
+        "contacted_on": "2026-12-04", "channel": "email", "direction": "in",
+        "summary": "replied; asked for a call next week"}]})
+
+    contacted_on: date
+    channel: str = Field(json_schema_extra={"enum": list(CHANNELS)})
+    direction: str = Field(json_schema_extra={"enum": list(DIRECTIONS)},
+                           description="out: we contacted them; in: they contacted us.")
+    summary: str = ""
+
+    @field_validator("contacted_on", mode="before")
+    @classmethod
+    def _contacted(cls, v):
+        return _date_or_text(v, "contacted_on")
+
+    @field_validator("channel")
+    @classmethod
+    def _channel(cls, v: str) -> str:
+        return clean_channel(v)
+
+    @field_validator("direction")
+    @classmethod
+    def _direction(cls, v: str) -> str:
+        return clean_direction(v)
+
+    @field_validator("summary")
+    @classmethod
+    def _summary(cls, v: str) -> str:
+        return v.strip()
+
+
+class LoggedContact(Contact):
+    partner_id: int
+
+
 def create_app(db_path: str | Path, followups_config: str | Path | None = None) -> FastAPI:
     app = FastAPI(title="partner-followup", version=__version__, description=DESCRIPTION)
     rule = load_rule()
@@ -212,6 +323,46 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
                         "tags": rec["tags"], "stage": current_stage(conn, pid),
                         "fit_score": score(rec, rule).total})
         return out
+
+    @app.post("/partners", status_code=201, summary="Add a partner",
+              responses={409: {"model": Problem, "description": "A partner with this domain already exists"}})
+    def add_partner(body: NewPartner, conn: sqlite3.Connection = Depends(get_conn)) -> PartnerDetail:
+        """Checks are the same as for a row of partners.csv. The new partner has no stage
+        yet; record its first stage with POST /partners/{partner_id}/stage."""
+        existing = find_partner(conn, body.domain)
+        if existing is not None:
+            raise HTTPException(409, f"a partner with domain '{body.domain}' already exists: "
+                                     f"id {existing['id']}, {existing['name']}")
+        rec = {
+            "partner_key": body.domain, "name": body.name, "domain": body.domain,
+            "category": body.category, "region": body.region, "audience_size": body.audience_size,
+            "has_partner_program": int(body.has_partner_program), "warm_intro": int(body.warm_intro),
+            "owner": body.owner, "created_on": body.created_on.isoformat(),
+        }
+        try:
+            pid = insert_partner(conn, rec, body.tags)
+        except sqlite3.IntegrityError:  # another request added the same domain in between
+            raise HTTPException(409, f"a partner with domain '{body.domain}' already exists") from None
+        conn.commit()
+        return detail(conn, pid)
+
+    @app.post("/partners/{partner_id}/contacts", status_code=201, summary="Log a contact with a partner",
+              responses={**not_found,
+                         409: {"model": Problem, "description": "The same contact is already logged"}})
+    def log_contact(partner_id: int, body: NewContact,
+                    conn: sqlite3.Connection = Depends(get_conn)) -> LoggedContact:
+        """Checks are the same as for a row of contacts.csv. Logging a contact restarts the
+        follow-up clock; a reply (direction in) while the partner is still 'contacted' puts it
+        in the queue at once as a reminder to record the response."""
+        partner_or_404(conn, partner_id)
+        on = body.contacted_on.isoformat()
+        cid = insert_contact(conn, partner_id, on, body.channel, body.direction, body.summary)
+        if cid is None:
+            raise HTTPException(409, f"this contact is already logged for partner {partner_id} "
+                                     f"({on}, {body.channel}, {body.direction})")
+        conn.commit()
+        return LoggedContact(id=cid, partner_id=partner_id, contacted_on=body.contacted_on,
+                             channel=body.channel, direction=body.direction, summary=body.summary)
 
     @app.get("/partners/{partner_id}", summary="One partner: record, fit breakdown, stage history, contacts",
              responses=not_found)
