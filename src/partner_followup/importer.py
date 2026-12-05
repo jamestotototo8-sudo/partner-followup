@@ -53,7 +53,16 @@ def _read(path: Path, required: list[str]) -> list[dict]:
         missing = [c for c in required if c not in (reader.fieldnames or [])]
         if missing:
             raise ValueError(f"{path.name}: missing columns {', '.join(missing)}")
-        return [{k: (v or "").strip() for k, v in row.items() if k} for row in reader]
+        return [{k: unquote_cell((v or "").strip()) for k, v in row.items() if k} for row in reader]
+
+
+def unquote_cell(value: str) -> str:
+    """Undo the export's formula protection: drop one leading single quote when
+    it stands in front of = + - @, a tab, a carriage return or another quote.
+    A quote in front of anything else (an apostrophe in '90s Club) is kept."""
+    if len(value) > 1 and value[0] == "'" and value[1] in "=+-@\t\r'":
+        return value[1:]
+    return value
 
 
 # Field checks. The CSV importer and the API both call these, so a value

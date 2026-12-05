@@ -23,3 +23,7 @@ jobs:
         run: |
           python -m partner_followup seed --db demo.db
           python -m partner_followup followups --db demo.db --as-of 2026-12-04
+      - name: Export the demo data to CSV and import it again
+        run: |
+          python -m partner_followup export --db demo.db --folder sheet
+          python -m partner_followup seed --db again.db --folder sheet

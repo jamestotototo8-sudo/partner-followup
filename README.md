@@ -56,6 +56,13 @@ a shared spreadsheet. Three things go wrong:
 - **CSV import.** Partners, stage history and contact log load from CSV files (the
   format a Google Sheet exports). Bad rows are skipped with the row number and reason;
   importing the same file twice changes nothing.
+- **CSV export, safe to open in a spreadsheet.** The `export` command and
+  `GET /export/{partners,stages,contacts}.csv` write the same three files in the
+  importer's format. Any cell starting with `=`, `+`, `-` or `@` (or a tab or carriage
+  return) gets a single quote in front, so a summary like
+  `=HYPERLINK("http://bad.example","open")` shows as text instead of running as a
+  formula. The importer removes exactly that quote, so a sheet can go out and come back
+  without changing a record.
 - **Typed API.** Every endpoint declares its response fields, so the `/docs` page shows
   real field names and a worked example taken from the demo data. Partners can be added
   (`POST /partners`) and contacts logged (`POST /partners/{id}/contacts`) without a CSV;
@@ -86,7 +93,9 @@ flowchart LR
     FIT --> FU
     FU --> API["FastAPI<br/>/partners /followups<br/>/docs page"]
     API -->|add partner, log contact| IMP
-    FU --> CLI["CLI<br/>seed, followups, serve"]
+    FU --> CLI["CLI<br/>seed, export, followups, serve"]
+    DB --> EXP["export<br/>import-format CSV,<br/>formula cells quoted"]
+    EXP -->|edit in a sheet, import again| CSV
     PIPE --> API
     API -->|done, snooze| TASKS["tasks<br/>queue-item actions"]
     TASKS --> DB
@@ -104,9 +113,10 @@ flowchart LR
 | `tasks.py` | Mark a queue item done or snooze it, with the rules and the history |
 | `segments.py` | The filter rule: tag, stage, minimum fit score and owner, all required to hold |
 | `importer.py` | Field checks shared with the API, row-level rejections, safe re-import |
+| `export.py` | Write the import-format CSVs, quoting cells a spreadsheet would run as formulas |
 | `bpi.py` | Parse the BPI 2017 log, load the extract, freeze it at a cutoff |
 | `api.py` | HTTP endpoints with typed request and response models; the OpenAPI `/docs` page is the interface |
-| `cli.py` | `seed`, `followups`, `serve` |
+| `cli.py` | `seed`, `export`, `followups`, `serve` |
 
 ## Results
 
@@ -140,6 +150,13 @@ fintech and founders, and 2 are in `contacted`, owned by `jr` and score 50 or mo
 (Quarry Street Accelerator 72, Summit Student Ventures 52). Of the 8 queue items on
 4 December, 3 belong to `kb` and 5 to `jr`; 2 of `jr`'s score 50 or more.
 
+**CSV round trip on the same demo data** (`python -m partner_followup export --db demo.db
+--folder sheet`, then `seed --db again.db --folder sheet` and `export` again, checked in
+`tests/test_export.py`): 12 partners, 46 stage moves and 25 contacts exported, re-imported
+with 0 rejected rows, and the second export is byte-for-byte the first. The exported
+stage and contact files are identical to the hand-written demo files; the partner file
+differs only in tag order, which the export sorts.
+
 Not measured yet: the naive versus censoring-aware metric comparison on the BPI
 replay. It is the main planned result and will be reported here whether or not the
 adjusted estimate wins.
@@ -153,6 +170,7 @@ python -m pip install -e ".[test]"
 python -m pytest -q                                   # run the tests
 python -m partner_followup seed --db demo.db          # load the invented demo partners
 python -m partner_followup followups --db demo.db --as-of 2026-12-04
+python -m partner_followup export --db demo.db --folder sheet   # partners.csv, stages.csv, contacts.csv
 python -m partner_followup serve --db demo.db         # then open http://127.0.0.1:8000/docs
 ```
 
@@ -168,6 +186,7 @@ Endpoints (all try-able from the `/docs` page):
 | `POST /partners/{id}/contacts` | Log a call, email, meeting, LinkedIn message or event (201; 404 if no such partner) |
 | `POST /partners/{id}/stage` | Move a partner to its next stage (409 if the move breaks a pipeline rule) |
 | `GET /followups?as_of=YYYY-MM-DD&owner=&min_fit=` | The follow-up queue for that day, optionally one owner's or above a fit score |
+| `GET /export/partners.csv`, `/export/stages.csv`, `/export/contacts.csv` | Download one table in the import format, formula-like cells quoted |
 | `POST /partners/{id}/followup/done` | Mark that day's follow-up done (409 if the partner is not in the queue that day) |
 | `POST /partners/{id}/followup/snooze` | Snooze it to a later date with a note (422 without a later date or a note) |
 | `GET /partners/{id}/followup/history` | Every done and snooze action for the partner, oldest first |
@@ -195,7 +214,13 @@ pip install playwright && python scripts/screenshot_docs.py   # re-take the scre
 - The fit score weights are a judgement written down in a file, not learned from
   outcomes. The value is that they are visible and can be argued with.
 - Re-importing a partners CSV sets each partner's tags back to what the sheet says,
-  so a tag added through the API is lost if it is not also added to the sheet.
+  so a tag added through the API is lost if it is not also added to the sheet. Exporting
+  first and editing the exported file avoids this.
+- The export protects against formulas, not against everything a person might paste:
+  a cell starting with `|` or a full-width `＝` is written as it is. The import removes a
+  leading quote only in front of `=`, `+`, `-`, `@`, a tab, a carriage return or a second
+  quote, so a sheet value typed as `''x` comes back as `'x`.
+- Follow-up done and snooze actions are not exported; they live only in the database.
 - A filter on stage takes one stage at a time; "contacted or responded" needs two calls.
 - No users, logins or permissions: it is a single-user tool on a local database.
 - The BPI 2017 log is loan applications, not partnerships. It can show whether the

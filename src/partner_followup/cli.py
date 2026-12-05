@@ -1,4 +1,4 @@
-"""Command line: seed the demo database, print the follow-up queue, start the API."""
+"""Command line: seed the demo database, export it to CSV, print the follow-up queue, start the API."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from datetime import date
 from pathlib import Path
 
 from .db import connect
+from .export import export_folder
 from .followups import load_config, queue
 from .importer import import_folder
 
@@ -29,6 +30,17 @@ def cmd_seed(args) -> int:
               f"{r.unchanged} unchanged, {len(r.rejected)} rejected")
         for row, why in r.rejected:
             print(f"  row {row}: {why}")
+    return 0
+
+
+def cmd_export(args) -> int:
+    db = Path(args.db)
+    if not db.exists():
+        print(f"{db} does not exist; run seed first", file=sys.stderr)
+        return 1
+    counts = export_folder(connect(db), args.folder)
+    for name, n in counts.items():
+        print(f"{Path(args.folder) / name}: {n} rows")
     return 0
 
 
@@ -64,6 +76,12 @@ def main(argv: list[str] | None = None) -> int:
     seed.add_argument("--folder", default=str(DEMO_FOLDER))
     seed.add_argument("--replace", action="store_true", help="delete the database first if it exists")
     seed.set_defaults(func=cmd_seed)
+
+    export = sub.add_parser("export", help="write partners.csv, stages.csv and contacts.csv in the "
+                                           "import format, with formula-like cells quoted")
+    export.add_argument("--db", default="demo.db")
+    export.add_argument("--folder", required=True, help="folder to write the three CSV files into")
+    export.set_defaults(func=cmd_export)
 
     fu = sub.add_parser("followups", help="print the follow-up queue")
     fu.add_argument("--db", default="demo.db")

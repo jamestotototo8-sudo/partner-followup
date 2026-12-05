@@ -11,11 +11,14 @@ from datetime import date
 from pathlib import Path
 from typing import Iterator
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from enum import Enum
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from . import __version__
 from .db import connect
+from .export import to_csv
 from .fit_score import load_rule, score
 from .followups import load_config, queue
 from .importer import (CHANNELS, DIRECTIONS, RowError, clean_audience, clean_channel, clean_date,
@@ -362,6 +365,12 @@ class TaskAction(BaseModel):
     note: str
 
 
+class ExportFile(str, Enum):
+    partners = "partners.csv"
+    stages = "stages.csv"
+    contacts = "contacts.csv"
+
+
 def create_app(db_path: str | Path, followups_config: str | Path | None = None) -> FastAPI:
     app = FastAPI(title="partner-followup", version=__version__, description=DESCRIPTION)
     rule = load_rule()
@@ -563,5 +572,20 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         items = [i for i in queue(conn, as_of, rule, config)
                  if segment.matches(tags=(), stage=i.stage, fit_score=i.fit_score, owner=owners[i.partner_id])]
         return {"as_of": as_of.isoformat(), "count": len(items), "items": [i.as_dict() for i in items]}
+
+    @app.get("/export/{file}", summary="Download partners, stage history or contacts as CSV",
+             response_class=Response,
+             responses={200: {"content": {"text/csv": {"example":
+                 "domain,contacted_on,channel,direction,summary\n"
+                 "harborview-founders.example,2026-10-08,email,out,intro through a mutual contact\n"}},
+                 "description": "CSV in the import format"}})
+    def export_csv(file: ExportFile, conn: sqlite3.Connection = Depends(get_conn)) -> Response:
+        """The same columns the importer reads, so the file can be opened in Google Sheets,
+        edited and imported again. A cell starting with = + - @ (or a tab or carriage
+        return) is written with a single quote in front, so a spreadsheet shows it as text
+        instead of running it as a formula; the importer removes that quote again."""
+        text, _ = to_csv(conn, file.name)
+        return Response(text, media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{file.value}"'})
 
     return app
