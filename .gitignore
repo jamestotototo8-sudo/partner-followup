@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+# Raw downloads are large and never committed; scripts/fetch_bpi2017.py recreates them.
+data/raw/
+# Local databases created by the seed command.
+*.db
+# Planning file read by the publishing tool, not part of the project.
+.jobmax_issues.json
