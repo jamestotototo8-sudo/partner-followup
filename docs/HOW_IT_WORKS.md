@@ -126,7 +126,35 @@ name) is skipped and reported with its row number and the reason; the good rows 
 load. Partners are matched by their web domain, so importing the same file twice does
 not create duplicates.
 
-## 5. The real data, and why it is loan applications
+## 5. Adding a partner or a contact without a spreadsheet
+
+The same records can be added one at a time through the API, from the `/docs` page.
+Adding a partner and logging a contact run exactly the same checks as a spreadsheet
+row, written once and shared, so the app cannot accept something through one door
+that it refuses through the other. What changes is how a problem is reported:
+
+- A bad value (a domain without a dot, a date written 05/01/2026, a negative audience,
+  a channel such as "fax") is refused with code **422** and a message per field, for
+  example "audience_size -3 is negative". A misspelt field name is refused too, rather
+  than quietly ignored.
+- A partner whose web domain is already on file is refused with code **409**
+  ("conflict"), naming the partner that already has it. Upper or lower case does not
+  matter: `Juniper-Robotics.example` and `juniper-robotics.example` are the same.
+- Logging a contact for a partner id that does not exist gives code **404**
+  ("not found").
+
+**Worked example: Juniper Robotics Club** (invented), added through the API: a
+university club (20), audience 450 (5), warm introduction (15), no partner programme
+(0), in Boston (10), tagged students (5). Fit score 55. It has no stage until someone
+records `identified`, then `researched`; researched on Friday 4 December, it waits two
+business days and falls due on Tuesday 8 December.
+
+Logging a contact moves the follow-up clock. If Quarry Street Accelerator, due since
+27 November, is emailed again on Monday 30 November, its next due date becomes Monday
+7 December. If Kestrel Launch Lab replies on 4 December while still in "contacted", it
+is flagged that same day as a reminder to record the response.
+
+## 6. The real data, and why it is loan applications
 
 The next part of the project (see the roadmap) is about pipeline numbers such as
 "what share of contacted partners end up won" and "how long does a partner sit in each
@@ -155,6 +183,11 @@ arithmetic; it says nothing about how partnerships themselves behave, and the RE
 says so.
 
 ## Questions you might be asked
+
+**What are the codes 404, 409 and 422?** Standard web answers: 404 means the thing
+you named does not exist, 409 means the request clashes with what is already stored,
+422 means the request itself is malformed. Using the standard codes lets any other
+tool understand the answer without reading the message.
 
 **Why an API with no website?** The interactive `/docs` page lets anyone try every
 function from a browser, and any other tool (a sheet script, a dashboard) can call the

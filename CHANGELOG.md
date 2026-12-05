@@ -8,3 +8,10 @@ All notable changes to this project are listed here.
   `src/partner_followup/followups.toml` (or a file passed with `--followups-config`);
   holidays are skipped like weekends, so 26 November 2026 (US Thanksgiving) is no
   longer counted as a working day.
+- The `/docs` page shows real field names and worked examples for every endpoint
+  instead of `additionalProp1`.
+- New `POST /partners` and `POST /partners/{id}/contacts` add partners and log contacts
+  without a CSV, with the importer's checks: 422 with a message per field for bad input,
+  409 for a domain already on file or a contact already logged, 404 for an unknown partner.
+- `GET /partners/{id}` now includes each contact's `id`, returns `has_partner_program` and
+  `warm_intro` as true/false instead of 1/0, and no longer repeats the domain as `partner_key`.

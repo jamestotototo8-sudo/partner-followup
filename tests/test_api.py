@@ -83,3 +83,41 @@ def test_followups_command_reads_a_team_config(tmp_path, capsys):
     assert kestrel["due_on"] == "2026-11-16"
     assert kestrel["business_days_overdue"] == 14
     assert {i["stage"] for i in items} == {"contacted"}
+
+
+def test_openapi_schema_names_real_fields(client):
+    spec = client.get("/openapi.json").json()
+    schemas = spec["components"]["schemas"]
+    ok = spec["paths"]["/followups"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+    assert ok == {"$ref": "#/components/schemas/FollowUpQueue"}
+    assert {"due_on", "business_days_overdue", "fit_lines", "reason"} <= set(schemas["FollowUpItem"]["properties"])
+    assert {"fit", "history", "contacts", "warm_intro"} <= set(schemas["PartnerDetail"]["properties"])
+    # no endpoint answers with an untyped object any more
+    for path, ops in spec["paths"].items():
+        for op in ops.values():
+            for status, resp in op["responses"].items():
+                schema = resp.get("content", {}).get("application/json", {}).get("schema", {})
+                assert schema.get("additionalProperties") is None, (path, status)
+
+
+def _no_nulls(value):
+    # FastAPI leaves null fields out of the examples it publishes in openapi.json.
+    if isinstance(value, dict):
+        return {k: _no_nulls(v) for k, v in value.items() if v is not None}
+    if isinstance(value, list):
+        return [_no_nulls(v) for v in value]
+    return value
+
+
+def test_docs_examples_are_what_the_demo_data_returns(client):
+    """The worked examples on /docs were copied from real responses; keep them true."""
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    kestrel = client.get("/partners/10").json()
+    assert schemas["PartnerDetail"]["examples"][0] == _no_nulls(kestrel)
+    summary = next(p for p in client.get("/partners").json() if p["id"] == 10)
+    assert schemas["PartnerSummary"]["examples"][0] == _no_nulls(summary)
+    queue = client.get("/followups", params={"as_of": "2026-12-04"}).json()
+    example = schemas["FollowUpQueue"]["examples"][0]
+    assert example["count"] == queue["count"] and example["items"][0] == _no_nulls(queue["items"][0])
+    moved = client.post("/partners/11/stage", json={"stage": "researched", "on": "2026-12-04"}).json()
+    assert schemas["StageMoveResult"]["examples"][0] == _no_nulls(moved)

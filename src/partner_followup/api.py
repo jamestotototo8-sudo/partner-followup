@@ -12,12 +12,15 @@ from pathlib import Path
 from typing import Iterator
 
 from fastapi import Depends, FastAPI, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from . import __version__
 from .db import connect
 from .fit_score import load_rule, score
 from .followups import load_config, queue
+from .importer import (CHANNELS, DIRECTIONS, RowError, clean_audience, clean_channel, clean_date,
+                       clean_direction, clean_domain, clean_flag, clean_tags, clean_text,
+                       find_partner, insert_contact, insert_partner)
 from .pipeline import IllegalTransition, current_stage, history, move
 
 DESCRIPTION = """
@@ -30,11 +33,254 @@ The demo database holds invented partners only.
 """
 
 
+# Response and request models. They exist so the /docs page shows the real
+# field names, and the examples are taken from the invented demo data
+# (python -m partner_followup seed, GET calls on 2026-12-04).
+
+KESTREL_FIT_LINES = [
+    {"criterion": "category", "points": 25, "reason": "category is accelerator"},
+    {"criterion": "audience", "points": 5, "reason": "audience 700 is at least 200"},
+    {"criterion": "warm_intro", "points": 15, "reason": "warm introduction available"},
+    {"criterion": "partner_program", "points": 0, "reason": "no partner programme"},
+    {"criterion": "region", "points": 0, "reason": "region 'Denver' is not a target region"},
+    {"criterion": "tags", "points": 5, "reason": "tags founders (+5)"},
+]
+KESTREL_HISTORY = [
+    {"stage": "identified", "entered_on": "2026-11-02", "reason": None},
+    {"stage": "researched", "entered_on": "2026-11-03", "reason": None},
+    {"stage": "contacted", "entered_on": "2026-11-04", "reason": None},
+]
+
+
+class FitLine(BaseModel):
+    criterion: str = Field(description="One criterion of the rule in fit_score.toml.")
+    points: int
+    reason: str
+
+
+class FitBreakdown(BaseModel):
+    total: int = Field(description="Sum of the points on the lines.")
+    max_total: int = Field(description="Best possible score under the current rule.")
+    lines: list[FitLine]
+
+
+class StageEvent(BaseModel):
+    stage: str
+    entered_on: date
+    reason: str | None = Field(description="Written reason; present for lost and parked.")
+
+
+class Contact(BaseModel):
+    id: int
+    contacted_on: date
+    channel: str
+    direction: str = Field(description="out: we contacted them; in: they contacted us.")
+    summary: str
+
+
+class PartnerSummary(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "id": 10, "name": "Kestrel Launch Lab", "category": "accelerator",
+        "tags": ["founders"], "stage": "contacted", "fit_score": 50}]})
+
+    id: int
+    name: str
+    category: str
+    tags: list[str]
+    stage: str | None = Field(description="Current stage; null if no stage has been recorded yet.")
+    fit_score: int
+
+
+class PartnerDetail(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "id": 10, "name": "Kestrel Launch Lab", "domain": "kestrel-launch.example",
+        "category": "accelerator", "region": "Denver", "audience_size": 700,
+        "has_partner_program": False, "warm_intro": True, "owner": "kb",
+        "created_on": "2026-11-02", "tags": ["founders"],
+        "fit": {"total": 50, "max_total": 100, "lines": KESTREL_FIT_LINES},
+        "stage": "contacted", "history": KESTREL_HISTORY,
+        "contacts": [
+            {"id": 22, "contacted_on": "2026-11-04", "channel": "email", "direction": "out",
+             "summary": "first outreach"},
+            {"id": 23, "contacted_on": "2026-11-11", "channel": "linkedin", "direction": "out",
+             "summary": "follow-up 1"},
+        ]}]})
+
+    id: int
+    name: str
+    domain: str
+    category: str
+    region: str | None
+    audience_size: int | None = Field(description="null means unknown.")
+    has_partner_program: bool
+    warm_intro: bool
+    owner: str | None
+    created_on: date
+    tags: list[str]
+    fit: FitBreakdown
+    stage: str | None
+    history: list[StageEvent]
+    contacts: list[Contact]
+
+
 class StageMove(BaseModel):
     stage: str = Field(examples=["researched"])
     on: date = Field(examples=["2026-12-04"])
     reason: str | None = Field(default=None, examples=[None],
                                description="Required when moving to lost or parked.")
+
+
+class StageMoveResult(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "id": 11, "stage": "researched", "history": [
+            {"stage": "identified", "entered_on": "2026-11-09", "reason": None},
+            {"stage": "researched", "entered_on": "2026-12-04", "reason": None}]}]})
+
+    id: int
+    stage: str | None
+    history: list[StageEvent]
+
+
+class FollowUpItem(BaseModel):
+    partner_id: int
+    name: str
+    stage: str
+    stage_since: date
+    fit_score: int
+    fit_lines: list[FitLine]
+    last_contact: date | None
+    days_since_last_contact: int | None = Field(description="Calendar days, weekends included.")
+    due_on: date
+    business_days_overdue: int = Field(description="Business days after due_on up to as_of; "
+                                                   "weekends and holidays not counted.")
+    reason: str
+
+
+class FollowUpQueue(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "as_of": "2026-12-04", "count": 8, "items": [{
+            "partner_id": 10, "name": "Kestrel Launch Lab", "stage": "contacted",
+            "stage_since": "2026-11-04", "fit_score": 50, "fit_lines": KESTREL_FIT_LINES,
+            "last_contact": "2026-11-11", "days_since_last_contact": 23, "due_on": "2026-11-18",
+            "business_days_overdue": 11,
+            "reason": "no reply yet; send a follow-up: last contact 2026-11-11 (out, linkedin), "
+                      "wait is 5 business days"}]}]})
+
+    as_of: date
+    count: int
+    items: list[FollowUpItem]
+
+
+class Problem(BaseModel):
+    detail: str
+
+
+# Request bodies for adding records. Each check calls the same function the
+# CSV importer uses, so the API accepts and refuses exactly what a sheet row
+# would, with the same message. Unknown fields are refused too, so a typo
+# such as "warmintro" is reported instead of silently ignored.
+
+def _date_or_text(value, column: str):
+    return clean_date(value, column) if isinstance(value, str) else value
+
+
+class NewPartner(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{
+        "name": "Juniper Robotics Club", "domain": "juniper-robotics.example",
+        "category": "university_club", "region": "Boston", "audience_size": 450,
+        "has_partner_program": False, "warm_intro": True, "owner": "kb",
+        "created_on": "2026-12-04", "tags": ["students"]}]})
+
+    name: str
+    domain: str = Field(description="Web domain such as name.example; one partner per domain.")
+    category: str = Field(description="For example accelerator, university_club, coworking, "
+                                      "developer_community, media; anything else scores as other.")
+    region: str | None = None
+    audience_size: int | None = Field(default=None, description="Whole number of 0 or more; null if unknown.")
+    has_partner_program: bool = False
+    warm_intro: bool = False
+    owner: str | None = None
+    created_on: date = Field(default_factory=date.today, description="Defaults to today.")
+    tags: list[str] = []
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        return clean_text(v, "name")
+
+    @field_validator("category")
+    @classmethod
+    def _category(cls, v: str) -> str:
+        return clean_text(v, "category").lower()
+
+    @field_validator("domain")
+    @classmethod
+    def _domain(cls, v: str) -> str:
+        return clean_domain(v)
+
+    @field_validator("region", "owner")
+    @classmethod
+    def _optional_text(cls, v: str | None) -> str | None:
+        return (v or "").strip() or None
+
+    @field_validator("audience_size", mode="before")
+    @classmethod
+    def _audience(cls, v):
+        return clean_audience(v)
+
+    @field_validator("has_partner_program", "warm_intro", mode="before")
+    @classmethod
+    def _flags(cls, v, info):
+        return bool(clean_flag(v, info.field_name)) if isinstance(v, str) else v
+
+    @field_validator("created_on", mode="before")
+    @classmethod
+    def _created(cls, v):
+        return _date_or_text(v, "created_on")
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, v: list[str]) -> list[str]:
+        for tag in v:
+            if ";" in tag:
+                raise RowError(f"tag '{tag}' contains ';', which separates tags in the CSV format")
+        return clean_tags(v)
+
+
+class NewContact(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{
+        "contacted_on": "2026-12-04", "channel": "email", "direction": "in",
+        "summary": "replied; asked for a call next week"}]})
+
+    contacted_on: date
+    channel: str = Field(json_schema_extra={"enum": list(CHANNELS)})
+    direction: str = Field(json_schema_extra={"enum": list(DIRECTIONS)},
+                           description="out: we contacted them; in: they contacted us.")
+    summary: str = ""
+
+    @field_validator("contacted_on", mode="before")
+    @classmethod
+    def _contacted(cls, v):
+        return _date_or_text(v, "contacted_on")
+
+    @field_validator("channel")
+    @classmethod
+    def _channel(cls, v: str) -> str:
+        return clean_channel(v)
+
+    @field_validator("direction")
+    @classmethod
+    def _direction(cls, v: str) -> str:
+        return clean_direction(v)
+
+    @field_validator("summary")
+    @classmethod
+    def _summary(cls, v: str) -> str:
+        return v.strip()
+
+
+class LoggedContact(Contact):
+    partner_id: int
 
 
 def create_app(db_path: str | Path, followups_config: str | Path | None = None) -> FastAPI:
@@ -58,8 +304,18 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
             "SELECT tag FROM partner_tags WHERE partner_id = ? ORDER BY tag", (partner_id,))]
         return rec
 
+    def detail(conn, partner_id: int) -> dict:
+        rec = partner_or_404(conn, partner_id)
+        contacts = [dict(r) for r in conn.execute(
+            "SELECT id, contacted_on, channel, direction, summary FROM contacts"
+            " WHERE partner_id = ? ORDER BY contacted_on, id", (partner_id,))]
+        return {**rec, "fit": score(rec, rule).as_dict(), "stage": current_stage(conn, partner_id),
+                "history": history(conn, partner_id), "contacts": contacts}
+
+    not_found = {404: {"model": Problem, "description": "No partner with this id"}}
+
     @app.get("/partners", summary="List partners with stage and fit score")
-    def list_partners(conn: sqlite3.Connection = Depends(get_conn)) -> list[dict]:
+    def list_partners(conn: sqlite3.Connection = Depends(get_conn)) -> list[PartnerSummary]:
         out = []
         for (pid,) in conn.execute("SELECT id FROM partners ORDER BY name").fetchall():
             rec = partner_or_404(conn, pid)
@@ -68,18 +324,56 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
                         "fit_score": score(rec, rule).total})
         return out
 
-    @app.get("/partners/{partner_id}", summary="One partner: record, fit breakdown, stage history, contacts")
-    def get_partner(partner_id: int, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
-        rec = partner_or_404(conn, partner_id)
-        contacts = [dict(r) for r in conn.execute(
-            "SELECT contacted_on, channel, direction, summary FROM contacts"
-            " WHERE partner_id = ? ORDER BY contacted_on, id", (partner_id,))]
-        return {**rec, "fit": score(rec, rule).as_dict(), "stage": current_stage(conn, partner_id),
-                "history": history(conn, partner_id), "contacts": contacts}
+    @app.post("/partners", status_code=201, summary="Add a partner",
+              responses={409: {"model": Problem, "description": "A partner with this domain already exists"}})
+    def add_partner(body: NewPartner, conn: sqlite3.Connection = Depends(get_conn)) -> PartnerDetail:
+        """Checks are the same as for a row of partners.csv. The new partner has no stage
+        yet; record its first stage with POST /partners/{partner_id}/stage."""
+        existing = find_partner(conn, body.domain)
+        if existing is not None:
+            raise HTTPException(409, f"a partner with domain '{body.domain}' already exists: "
+                                     f"id {existing['id']}, {existing['name']}")
+        rec = {
+            "partner_key": body.domain, "name": body.name, "domain": body.domain,
+            "category": body.category, "region": body.region, "audience_size": body.audience_size,
+            "has_partner_program": int(body.has_partner_program), "warm_intro": int(body.warm_intro),
+            "owner": body.owner, "created_on": body.created_on.isoformat(),
+        }
+        try:
+            pid = insert_partner(conn, rec, body.tags)
+        except sqlite3.IntegrityError:  # another request added the same domain in between
+            raise HTTPException(409, f"a partner with domain '{body.domain}' already exists") from None
+        conn.commit()
+        return detail(conn, pid)
+
+    @app.post("/partners/{partner_id}/contacts", status_code=201, summary="Log a contact with a partner",
+              responses={**not_found,
+                         409: {"model": Problem, "description": "The same contact is already logged"}})
+    def log_contact(partner_id: int, body: NewContact,
+                    conn: sqlite3.Connection = Depends(get_conn)) -> LoggedContact:
+        """Checks are the same as for a row of contacts.csv. Logging a contact restarts the
+        follow-up clock; a reply (direction in) while the partner is still 'contacted' puts it
+        in the queue at once as a reminder to record the response."""
+        partner_or_404(conn, partner_id)
+        on = body.contacted_on.isoformat()
+        cid = insert_contact(conn, partner_id, on, body.channel, body.direction, body.summary)
+        if cid is None:
+            raise HTTPException(409, f"this contact is already logged for partner {partner_id} "
+                                     f"({on}, {body.channel}, {body.direction})")
+        conn.commit()
+        return LoggedContact(id=cid, partner_id=partner_id, contacted_on=body.contacted_on,
+                             channel=body.channel, direction=body.direction, summary=body.summary)
+
+    @app.get("/partners/{partner_id}", summary="One partner: record, fit breakdown, stage history, contacts",
+             responses=not_found)
+    def get_partner(partner_id: int, conn: sqlite3.Connection = Depends(get_conn)) -> PartnerDetail:
+        return detail(conn, partner_id)
 
     @app.post("/partners/{partner_id}/stage", summary="Move a partner to a new stage",
-              responses={409: {"description": "The move breaks a pipeline rule"}})
-    def move_stage(partner_id: int, body: StageMove, conn: sqlite3.Connection = Depends(get_conn)) -> dict:
+              responses={**not_found,
+                         409: {"model": Problem, "description": "The move breaks a pipeline rule"}})
+    def move_stage(partner_id: int, body: StageMove,
+                   conn: sqlite3.Connection = Depends(get_conn)) -> StageMoveResult:
         partner_or_404(conn, partner_id)
         try:
             move(conn, partner_id, body.stage, body.on.isoformat(), body.reason)
@@ -93,7 +387,7 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         as_of: date = Query(default_factory=date.today, examples=["2026-12-04"],
                             description="Day to build the queue for (YYYY-MM-DD). Defaults to today."),
         conn: sqlite3.Connection = Depends(get_conn),
-    ) -> dict:
+    ) -> FollowUpQueue:
         items = queue(conn, as_of, rule, config)
         return {"as_of": as_of.isoformat(), "count": len(items), "items": [i.as_dict() for i in items]}
 
