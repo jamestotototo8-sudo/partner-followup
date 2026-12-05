@@ -36,7 +36,9 @@ a shared spreadsheet. Three things go wrong:
   but only with a written reason. Skipping stages is refused. The history is
   append-only: the database itself refuses to edit or delete a past stage move.
 - **Follow-up queue.** Each open stage has a waiting time in business days (for example
-  5 days after outreach with no reply). The queue lists every partner whose wait has
+  5 days after outreach with no reply). The waits and a list of holiday dates live in
+  [`followups.toml`](src/partner_followup/followups.toml), next to the fit score rule;
+  business days are Monday to Friday minus those holidays. The queue lists every partner whose wait has
   passed, the date it fell due, how many business days overdue it is, its fit score
   breakdown and a one-line reason.
 - **CSV import.** Partners, stage history and contact log load from CSV files (the
@@ -61,6 +63,7 @@ flowchart LR
     IMP --> DB[("SQLite<br/>partners, tags, contacts,<br/>append-only stage_events")]
     PIPE["pipeline<br/>allowed moves"] --> DB
     RULE["fit_score.toml"] --> FIT["fit_score<br/>points + reasons"]
+    WAITS["followups.toml<br/>waits + holidays"] --> FU
     DB --> FU["followups<br/>business-day rules"]
     FIT --> FU
     FU --> API["FastAPI<br/>/partners /followups<br/>/docs page"]
@@ -76,7 +79,7 @@ flowchart LR
 | `db.py` | Schema; triggers make the stage history append-only |
 | `fit_score.py` | Read the rule file, score a partner, explain each point |
 | `pipeline.py` | Stages, allowed moves, required reasons, history |
-| `followups.py` | Business-day due dates and the follow-up queue |
+| `followups.py` | Read waits and holidays, business-day due dates, the follow-up queue |
 | `importer.py` | CSV checks, row-level rejections, safe re-import |
 | `bpi.py` | Parse the BPI 2017 log, load the extract, freeze it at a cutoff |
 | `api.py` | HTTP endpoints; the OpenAPI `/docs` page is the interface |
@@ -104,7 +107,8 @@ own header, so the parser lost no application event.
 `python -m partner_followup followups --db demo.db --as-of 2026-12-04`):
 12 partners loaded with 0 rejected rows; 8 partners due or overdue on 2026-12-04.
 The most overdue is Kestrel Launch Lab: last outreach Wednesday 11 November, due five
-business days later on 18 November, 12 business days overdue.
+business days later on 18 November, 11 business days overdue (Thanksgiving, 26 November,
+is not counted).
 
 Not measured yet: the naive versus censoring-aware metric comparison on the BPI
 replay. It is the main planned result and will be reported here whether or not the
@@ -122,6 +126,9 @@ python -m partner_followup followups --db demo.db --as-of 2026-12-04
 python -m partner_followup serve --db demo.db         # then open http://127.0.0.1:8000/docs
 ```
 
+To use your own cadence or holidays, copy `src/partner_followup/followups.toml`, edit
+it, and pass `--followups-config path/to/file.toml` to `followups` or `serve`.
+
 Optional:
 
 ```
@@ -131,10 +138,11 @@ pip install playwright && python scripts/screenshot_docs.py   # re-take the scre
 
 ## Limitations
 
-- Business days skip weekends only. Public holidays are not known, so a follow-up can
-  fall due on a holiday (for example 26 November 2026, US Thanksgiving, counts as a
-  working day in the demo).
-- Waiting times per stage are fixed in code (`followups.RULES`), not yet configurable.
+- Holidays are a plain list of dates in `followups.toml`. The shipped list holds the
+  2026 US federal holidays only, so it must be extended for 2027 and changed for teams
+  in other countries; a date not on the list counts as a working day.
+- One calendar applies to every partner. A partner in another country with different
+  holidays is still counted on the team's calendar.
 - The fit score weights are a judgement written down in a file, not learned from
   outcomes. The value is that they are visible and can be argued with.
 - No users, logins or permissions: it is a single-user tool on a local database.

@@ -15,9 +15,7 @@
     "operations workflow"
   ],
   "bullets": [
-    "Built a partner outreach CRM in Python/FastAPI/SQLite: explainable fit scores, rule-checked pipeline stages with append-only history, and a business-day follow-up queue",
-    "Wrote a CSV importer with row-level rejection reasons and duplicate-safe re-import, plus 46 hand-checked pytest tests run in GitHub Actions CI on every push",
-    "Parsed the real BPI 2017 log (31,509 cases, 239,595 status events) into a pipeline stage history, reconciled exactly to the log's own activity counts"
+    "Built a partner outreach CRM in Python/FastAPI/SQLite: explainable fit scores, holiday-aware follow-up queue"
   ],
   "summary": {
     "what": "A CRM-lite for partnership outreach run as an API: partner records with tags, a fit score whose every point is explained, pipeline stages with enforced rules and history, and a daily follow-up queue that says who to contact and why. It never sends email.",

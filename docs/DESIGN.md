@@ -27,7 +27,7 @@ api-service; UI: api-docs; stack: Python, FastAPI (interactive OpenAPI docs are 
 - schema: partners, tags, contacts, append-only stage events, follow-up tasks
 - fit_score: points rule held in a readable config file, returning the score with a line for each point awarded
 - pipeline: allowed stage transitions, required reason when a partner is lost or parked, full history
-- followups: due and overdue rules by stage and last contact, skipping weekends, with the reason for each item
+- followups: due and overdue rules by stage and last contact, waits and holidays read from a config file, skipping weekends and holidays, with the reason for each item
 - importer: CSV validation with row-level rejection reasons, duplicate detection, safe re-import, formula-injection-safe export
 - metrics_sql: stage conversion, time in stage and response rate as SQL views
 - censoring: matured-cohort conversion and Kaplan-Meier time in stage, written out in plain Python
@@ -47,7 +47,7 @@ api-service; UI: api-docs; stack: Python, FastAPI (interactive OpenAPI docs are 
 - Fit score for several partners worked by hand, including boundary and missing-field cases
 - Stage conversion and time in stage on a ten-partner history calculated by hand
 - Kaplan-Meier median on a small censored example checked by hand
-- Follow-up due dates across weekends, with no contact yet and in closed stages
+- Follow-up due dates across weekends and holidays, with no contact yet and in closed stages
 - Illegal stage transitions are rejected and history is never overwritten
 - Importing the same CSV twice creates no duplicates; export then import gives the same records
 - Bad rows are rejected with a reason and cells beginning with = + - @ are neutralised on export
