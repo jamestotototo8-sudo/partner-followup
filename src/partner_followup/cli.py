@@ -1,4 +1,4 @@
-"""Command line: seed the demo database, export it to CSV, print the follow-up queue, start the API."""
+"""Command line: seed the demo database, export it to CSV, print the follow-up queue and pipeline metrics, start the API."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from .db import connect
 from .export import export_folder
 from .followups import load_config, queue
 from .importer import import_folder
+from .metrics import conversion, report, response, time_in_stage
 
 DEMO_FOLDER = Path(__file__).resolve().parents[2] / "data" / "demo"
 
@@ -61,6 +62,16 @@ def cmd_followups(args) -> int:
     return 0
 
 
+def cmd_metrics(args) -> int:
+    conn = connect(args.db)
+    if args.json:
+        print(json.dumps({"conversion": conversion(conn), "time_in_stage": time_in_stage(conn),
+                          "response_rate": response(conn)}, indent=2))
+        return 0
+    print(report(conn))
+    return 0
+
+
 def cmd_serve(args) -> int:
     import uvicorn
 
@@ -93,6 +104,11 @@ def main(argv: list[str] | None = None) -> int:
     fu.add_argument("--followups-config", metavar="PATH",
                     help="TOML file with waits and holidays (default: the shipped followups.toml)")
     fu.set_defaults(func=cmd_followups)
+
+    met = sub.add_parser("metrics", help="print naive stage conversion, time in stage and response rate")
+    met.add_argument("--db", default="demo.db")
+    met.add_argument("--json", action="store_true")
+    met.set_defaults(func=cmd_metrics)
 
     serve = sub.add_parser("serve", help="start the API; open /docs in a browser")
     serve.add_argument("--db", default="demo.db")

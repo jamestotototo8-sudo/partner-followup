@@ -211,3 +211,30 @@ def test_views_survive_reopening_a_file_database(tmp_path):
     conn = connect(path)  # views are dropped and created again without error
     names = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'view'")}
     assert names == {"stage_spells", "stage_conversion", "stage_time", "response_rate"}
+
+
+def test_cli_on_the_invented_demo_data(tmp_path, capsys):
+    """Hand count from data/demo/contacts.csv and stages.csv.
+
+    Written to (an outbound contact): Harborview, Northgate, Lumen, Quarry Street,
+    Tidepool, Summit, Orbit, Kestrel, Pinecrest = 9. Replied afterwards: Harborview,
+    Northgate, Tidepool, Summit, Orbit, Pinecrest = 6. Entered contacted: the same 9;
+    entered responded: Harborview, Northgate, Tidepool, Orbit, Pinecrest = 5 (Summit
+    replied on 1 December but its stage was never moved); still in contacted: Quarry
+    Street, Summit, Kestrel = 3.
+    """
+    import json
+
+    from partner_followup.cli import main
+
+    db = str(tmp_path / "demo.db")
+    assert main(["seed", "--db", db]) == 0
+    capsys.readouterr()
+    assert main(["metrics", "--db", db, "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["response_rate"] == {"contacted_partners": 9, "responded_partners": 6,
+                                    "response_rate": pytest.approx(6 / 9)}
+    step = next(r for r in out["conversion"] if r["from_stage"] == "contacted")
+    assert (step["entered"], step["moved_on"], step["still_in_stage"]) == (9, 5, 3)
+    assert main(["metrics", "--db", db]) == 0
+    assert "Response rate: 6 of 9 partners written to replied (66.7%)" in capsys.readouterr().out
