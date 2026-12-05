@@ -1,9 +1,14 @@
 """CSV import for partners, stage history and the contact log.
 
 Each row is checked on its own. A bad row is skipped with a reason that
-names the row number and the problem; good rows still load. Partners are
-matched on their lower-cased web domain, so importing the same file twice
-updates records instead of creating duplicates.
+names the row number and the problem; good rows still load.
+
+Partners are matched on their web domain after it is normalised: lower case,
+no scheme, no leading www., no path. So importing the same file twice, or a
+sheet where one row says https://www.Acme.example/ and another acme.example,
+updates one record instead of creating two. Two partners whose names match
+once case, spaces and punctuation are ignored, but whose domains differ, are
+both kept and listed in the report as possible duplicates for a person to decide.
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ CONTACT_COLUMNS = ["domain", "contacted_on", "channel", "direction", "summary"]
 CHANNELS = ("call", "email", "event", "linkedin", "meeting")
 DIRECTIONS = ("in", "out")
 DOMAIN_RE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
+SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*://")
 YES = {"yes", "y", "true", "1"}
 NO = {"no", "n", "false", "0", ""}
 
@@ -36,11 +42,17 @@ class ImportReport:
     updated: int = 0
     unchanged: int = 0
     rejected: list[tuple[int, str]] = field(default_factory=list)
+    # (row, name, domain, other partner's name, other partner's domain); both stay on file
+    possible_duplicates: list[tuple[int, str, str, str, str]] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return {"source": self.source, "rows": self.rows, "inserted": self.inserted,
                 "updated": self.updated, "unchanged": self.unchanged,
-                "rejected": [{"row": r, "reason": why} for r, why in self.rejected]}
+                "rejected": [{"row": r, "reason": why} for r, why in self.rejected],
+                "possible_duplicates": [
+                    {"row": r, "name": name, "domain": domain,
+                     "similar_name": other_name, "similar_domain": other_domain}
+                    for r, name, domain, other_name, other_domain in self.possible_duplicates]}
 
 
 class RowError(ValueError):
@@ -68,8 +80,25 @@ def unquote_cell(value: str) -> str:
 # Field checks. The CSV importer and the API both call these, so a value
 # refused in a spreadsheet row is refused in a JSON body with the same words.
 
+def normalise_domain(value: str) -> str:
+    """Reduce what people paste into a domain column to the bare domain:
+    'https://www.Acme.example/about?x=1' becomes 'acme.example'. A leading www.
+    is dropped only when a full domain is left after it, so 'www.example' stays."""
+    d = SCHEME_RE.sub("", value.strip().lower())
+    d = re.split(r"[/?#]", d, maxsplit=1)[0]
+    if d.startswith("www.") and DOMAIN_RE.match(d[4:]):
+        d = d[4:]
+    return d
+
+
+def name_key(name: str) -> str:
+    """A partner name with case, spaces and punctuation removed, used only to
+    spot likely duplicates: 'Acme Club', 'ACME-Club' and 'acme club.' all give 'acmeclub'."""
+    return "".join(ch for ch in name.casefold() if ch.isalnum())
+
+
 def clean_domain(value: str) -> str:
-    d = value.strip().lower()
+    d = normalise_domain(value)
     if not DOMAIN_RE.match(d):
         raise RowError(f"domain '{value}' is not a web domain like name.example")
     return d
@@ -141,15 +170,18 @@ def _partner_id(conn: sqlite3.Connection, domain: str) -> int:
 def import_partners(conn: sqlite3.Connection, path: str | Path) -> ImportReport:
     path = Path(path)
     report = ImportReport(path.name)
+    names = _name_index(conn)
+    reported: set[frozenset[str]] = set()  # each pair of domains is listed once per import
     for n, row in enumerate(_read(path, PARTNER_COLUMNS), start=2):  # row 1 is the header
         report.rows += 1
         try:
             name = clean_text(row["name"], "name")
             category = clean_text(row["category"], "category").lower()
+            domain = clean_domain(row["domain"])
             rec = {
-                "partner_key": clean_domain(row["domain"]),
+                "partner_key": domain,
                 "name": name,
-                "domain": row["domain"].lower(),
+                "domain": domain,
                 "category": category,
                 "region": row["region"] or None,
                 "audience_size": clean_audience(row["audience_size"]),
@@ -163,7 +195,25 @@ def import_partners(conn: sqlite3.Connection, path: str | Path) -> ImportReport:
             report.rejected.append((n, str(e)))
             continue
         _upsert_partner(conn, rec, tags, report)
+        key = name_key(name)
+        for other_domain, other_name in sorted(names.get(key, {}).items() if key else ()):
+            pair = frozenset((domain, other_domain))
+            if other_domain != domain and pair not in reported:
+                reported.add(pair)
+                report.possible_duplicates.append((n, name, domain, other_name, other_domain))
+        for same_name in names.values():  # the row may have renamed this partner
+            same_name.pop(domain, None)
+        if key:
+            names.setdefault(key, {})[domain] = name
     return report
+
+
+def _name_index(conn: sqlite3.Connection) -> dict[str, dict[str, str]]:
+    """Partners already on file, grouped by name_key: {key: {domain: name}}."""
+    index: dict[str, dict[str, str]] = {}
+    for r in conn.execute("SELECT name, partner_key FROM partners"):
+        index.setdefault(name_key(r["name"]), {})[r["partner_key"]] = r["name"]
+    return index
 
 
 def _upsert_partner(conn, rec, tags, report) -> None:

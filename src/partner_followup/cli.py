@@ -30,6 +30,9 @@ def cmd_seed(args) -> int:
               f"{r.unchanged} unchanged, {len(r.rejected)} rejected")
         for row, why in r.rejected:
             print(f"  row {row}: {why}")
+        for row, name, domain, other_name, other_domain in r.possible_duplicates:
+            print(f"  row {row}: possible duplicate, kept separate: {name} ({domain})"
+                  f" looks like {other_name} ({other_domain})")
     return 0
 
 
