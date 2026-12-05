@@ -255,3 +255,17 @@ def test_command_on_the_sample(capsys):
     # 465 of the 650 applications that got an offer reached validating (fits the path counts above)
     assert (conv["offer_sent"]["entered"], conv["offer_sent"]["moved_on"]) == (650, 465)
     assert (conv["validating"]["entered"], conv["validating"]["moved_on"]) == (465, 368)
+
+
+FULL_LOG = HERE.parent / "data" / "raw" / "bpi2017_application_events.csv"
+
+
+@pytest.mark.skipif(not FULL_LOG.exists(), reason="full log not downloaded (python scripts/fetch_bpi2017.py)")
+def test_full_log_if_downloaded():
+    cases = map_cases(load_events(FULL_LOG))
+    assert outcome_counts(cases) == {"won": 17228, "lost": 14183, "open": 98}
+    assert sum(c.ignored_after_outcome for c in cases) == 1   # one case denied twice
+    for c in cases:
+        open_part = [ORDER[s] for s in c.stages if s not in OUTCOMES]
+        assert open_part == sorted(set(open_part)) and open_part[0] == 0, c.case_id
+        assert all(s not in OUTCOMES for s in c.stages[:-1]), c.case_id
