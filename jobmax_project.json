@@ -15,11 +15,11 @@
     "operations workflow"
   ],
   "bullets": [
-    "Built a partner CRM in Python/FastAPI/SQLite: explainable fit scores, follow-up queue, formula-safe CSV round trip"
+    "Built a partner CRM in Python/FastAPI/SQLite: explainable fit scores, follow-up queue, SQL window-function metrics"
   ],
   "summary": {
     "what": "A CRM-lite for partnership outreach run as an API: partner records with tags, a fit score whose every point is explained, pipeline stages with enforced rules and history, filters by tag, stage, fit score and owner, and a daily follow-up queue that says who to contact and why, where each item can be marked done or snoozed with a logged reason. It never sends email.",
-    "how": "Python with FastAPI for the API (the /docs page is the interface), SQLite with triggers that make the stage history append-only, a TOML file holding the scoring rule, CSV import with row-level checks and an export in the same format that quotes cells a spreadsheet would run as formulas, and a script that downloads and parses the real BPI 2017 loan-application log to test pipeline metrics on real timestamps.",
+    "how": "Python with FastAPI for the API (the /docs page is the interface), SQLite with triggers that make the stage history append-only, a TOML file holding the scoring rule, SQL views using window functions for naive stage conversion, time in stage and response rate, CSV import with row-level checks and an export in the same format that quotes cells a spreadsheet would run as formulas, and a script that downloads and parses the real BPI 2017 loan-application log to test pipeline metrics on real timestamps.",
     "hardest": "Keeping the pipeline history trustworthy: refusing skipped stages and backdated moves, requiring reasons for lost or parked partners, making past events impossible to edit, and making re-imports of the same sheet change nothing.",
     "say": "I built a small partner CRM because in outreach work follow-ups slip and nobody can explain why one partner ranks above another. Every fit score shows its points line by line, the follow-up queue gives a reason and a due date for each partner, and the stage history cannot be rewritten. I am using a real public loan-application log to test whether pipeline metrics that account for still-open records beat the naive snapshot."
   }

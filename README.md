@@ -5,9 +5,9 @@ tags, scores how well each partner fits using a written points rule, tracks each
 partner through the outreach pipeline, and lists who needs a follow-up today and why.
 It never sends email: the follow-up queue is a to-do list for a person.
 
-Status: foundation (v0.1.0). The pipeline metrics and the replay test on real data
-described below under Approach are planned, not built yet; see
-[docs/ROADMAP.md](docs/ROADMAP.md).
+Status: foundation (v0.1.0). The naive pipeline metrics are built; the
+censoring-aware versions and the replay test on real data described below under
+Approach are planned, not built yet; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ![The /docs page after running GET /followups for 4 December 2026 on the invented demo data](docs/followups_docs.png)
 
@@ -75,6 +75,17 @@ a shared spreadsheet. Three things go wrong:
   both run the same checks as the importer and refuse bad input with a 422 that names
   the field and the problem, a domain already on file with a 409, and a contact for an
   unknown partner with a 404.
+- **Naive pipeline metrics as SQL views.** Four views, created in every database:
+  `stage_spells` (each stage stay with its exit date, taken from the partner's next
+  stage event with the `LEAD` window function), `stage_conversion` (of partners who
+  ever entered a stage, the share who ever entered the next one), `stage_time`
+  (median and mean calendar days in each stage, the median found with `ROW_NUMBER`
+  and `COUNT` windows) and `response_rate` (of partners written to, the share with an
+  inbound contact on or after the first outbound one). They are computed the naive
+  snapshot way on purpose: a partner still in a stage counts as not converted, and an
+  unfinished stay is left out of time in stage. These are the numbers people quote,
+  and the baseline the censoring-aware versions will be compared with.
+  `python -m partner_followup metrics` prints them.
 - **Real data for the metric test (planned).** No public dataset holds real partnership
   pipelines, so the metric code will be checked on the BPI Challenge 2017 loan
   application log: real, anonymised, timestamped stage histories. The plan is to freeze
@@ -99,7 +110,9 @@ flowchart LR
     FIT --> FU
     FU --> API["FastAPI<br/>/partners /followups<br/>/docs page"]
     API -->|add partner, log contact| IMP
-    FU --> CLI["CLI<br/>seed, export, followups, serve"]
+    FU --> CLI["CLI<br/>seed, export, followups,<br/>metrics, serve"]
+    DB --> MET["metric views<br/>stage_spells, stage_conversion,<br/>stage_time, response_rate"]
+    MET --> CLI
     DB --> EXP["export<br/>import-format CSV,<br/>formula cells quoted"]
     EXP -->|edit in a sheet, import again| CSV
     PIPE --> API
@@ -120,9 +133,10 @@ flowchart LR
 | `segments.py` | The filter rule: tag, stage, minimum fit score and owner, all required to hold |
 | `importer.py` | Field checks shared with the API, row-level rejections, safe re-import |
 | `export.py` | Write the import-format CSVs, quoting cells a spreadsheet would run as formulas |
+| `metrics.py` | The naive conversion, time in stage and response rate SQL views, and a text report of them |
 | `bpi.py` | Parse the BPI 2017 log, load the extract, freeze it at a cutoff |
 | `api.py` | HTTP endpoints with typed request and response models; the OpenAPI `/docs` page is the interface |
-| `cli.py` | `seed`, `export`, `followups`, `serve` |
+| `cli.py` | `seed`, `export`, `followups`, `metrics`, `serve` |
 
 ## Results
 
@@ -163,6 +177,31 @@ with 0 rejected rows, and the second export is byte-for-byte the first. The expo
 stage and contact files are identical to the hand-written demo files; the partner file
 differs only in tag order, which the export sorts.
 
+**Naive pipeline metrics on the same demo data, illustrative only**
+(`python -m partner_followup metrics --db demo.db`; the response rate and the
+contacted step are checked by hand in `tests/test_metrics.py`):
+
+| Step | Entered | Moved on | Still in stage | Conversion |
+|---|---|---|---|---|
+| identified -> researched | 12 | 11 | 1 | 91.7% |
+| researched -> contacted | 11 | 9 | 1 | 81.8% |
+| contacted -> responded | 9 | 5 | 3 | 55.6% |
+| responded -> meeting | 5 | 3 | 1 | 60.0% |
+| meeting -> proposal | 3 | 2 | 1 | 66.7% |
+| proposal -> won | 2 | 1 | 1 | 50.0% |
+
+Median calendar days in stage over finished stays: identified 4, researched 4,
+contacted 6, responded 14.5, meeting 13, proposal 17. Response rate: 6 of the 9
+partners written to replied (66.7%). The response rate is higher than the 5 who
+reached `responded` because Summit Student Ventures replied on 1 December and its
+stage was never moved. The 3 partners still in `contacted` count against
+conversion even though two of them were first emailed less than two weeks
+before the last date in the data; that is the bias the next step measures.
+
+The ten-partner test history gives values worked out by hand in the test comments:
+conversion from contacted to responded 6 of 8 (75%), median time in contacted 7 days
+(in proposal 15, the mean of the two middle stays 14 and 16), response rate 7 of 8.
+
 Not measured yet: the naive versus censoring-aware metric comparison on the BPI
 replay. It is the main planned result and will be reported here whether or not the
 adjusted estimate wins.
@@ -177,6 +216,7 @@ python -m pytest -q                                   # run the tests
 python -m partner_followup seed --db demo.db          # load the invented demo partners
 python -m partner_followup followups --db demo.db --as-of 2026-12-04
 python -m partner_followup export --db demo.db --folder sheet   # partners.csv, stages.csv, contacts.csv
+python -m partner_followup metrics --db demo.db       # naive conversion, time in stage, response rate (--json too)
 python -m partner_followup serve --db demo.db         # then open http://127.0.0.1:8000/docs
 ```
 
@@ -234,6 +274,16 @@ pip install playwright && python scripts/screenshot_docs.py   # re-take the scre
   `www.acme.example`. Re-importing the sheet then adds `acme.example` as a new partner,
   and the import report lists the pair as a possible duplicate.
 - Follow-up done and snooze actions are not exported; they live only in the database.
+- The metric views are naive by design. Conversion counts a partner still in a stage
+  as not converted, so it reads low while a pipeline is young; time in stage leaves
+  out unfinished stays, so it reads short. Both are biased in a known direction.
+- Time in stage is in calendar days, not business days, and a stay ends at the next
+  stage event, whether that is the next stage, lost or parked.
+- Conversion counts partners, not visits: a partner parked and reopened that enters
+  a stage twice is counted once. A partner reopened at `contacted` after parking is
+  never counted as entering `researched`.
+- The response rate reads the contact log, not the stage, so it depends on replies
+  being logged as inbound contacts.
 - A filter on stage takes one stage at a time; "contacted or responded" needs two calls.
 - No users, logins or permissions: it is a single-user tool on a local database.
 - The BPI 2017 log is loan applications, not partnerships. It can show whether the

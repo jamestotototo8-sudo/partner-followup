@@ -34,7 +34,8 @@ order, each with its own tests.
    command, `GET /export/{partners,stages,contacts}.csv`, quote added and removed again)
 6. Stronger duplicate detection on import (done: domains normalised before matching,
    same-name partners with different domains reported as possible duplicates)
-7. Naive pipeline metrics as SQL views (conversion, time in stage, response rate)
+7. Naive pipeline metrics as SQL views (done: `stage_spells`, `stage_conversion`,
+   `stage_time`, `response_rate`, and the `metrics` command)
 8. Censoring-aware metrics: matured cohorts and Kaplan-Meier
 9. Map BPI 2017 application statuses onto pipeline stages
 10. Replay benchmark: naive versus censoring-aware against later outcomes
