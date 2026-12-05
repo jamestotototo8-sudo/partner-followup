@@ -22,7 +22,7 @@ from .importer import (CHANNELS, DIRECTIONS, RowError, clean_audience, clean_cha
                        clean_direction, clean_domain, clean_flag, clean_tags, clean_text,
                        find_partner, insert_contact, insert_partner)
 from .pipeline import STAGES, IllegalTransition, current_stage, history, move
-from .segments import BadFilter, Segment
+from .segments import BadFilter, Segment, normalise
 from .tasks import TaskRefused, record, task_history
 
 DESCRIPTION = """
@@ -252,10 +252,29 @@ class NewPartner(BaseModel):
     @field_validator("tags")
     @classmethod
     def _tags(cls, v: list[str]) -> list[str]:
-        for tag in v:
-            if ";" in tag:
-                raise RowError(f"tag '{tag}' contains ';', which separates tags in the CSV format")
-        return clean_tags(v)
+        return _check_tags(v)
+
+
+def _check_tags(values: list[str]) -> list[str]:
+    for tag in values:
+        if ";" in tag:
+            raise RowError(f"tag '{tag}' contains ';', which separates tags in the CSV format")
+    return clean_tags(values)
+
+
+class NewTags(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{"tags": ["Fintech"]}]})
+
+    tags: list[str] = Field(min_length=1, description="Tags to add; stored in lower case. "
+                                                      "A tag the partner already has is left as it is.")
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, v: list[str]) -> list[str]:
+        cleaned = _check_tags(v)
+        if not cleaned:
+            raise ValueError("give at least one tag that is not blank")
+        return cleaned
 
 
 class NewContact(BaseModel):
@@ -449,6 +468,31 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         conn.commit()
         return LoggedContact(id=cid, partner_id=partner_id, contacted_on=body.contacted_on,
                              channel=body.channel, direction=body.direction, summary=body.summary)
+
+    @app.post("/partners/{partner_id}/tags", summary="Add tags to a partner", responses=not_found)
+    def add_tags(partner_id: int, body: NewTags, conn: sqlite3.Connection = Depends(get_conn)) -> PartnerDetail:
+        """Returns the partner with its new tag list and fit score, since scoring tags
+        (fintech, students, founders, b2b) change the score."""
+        partner_or_404(conn, partner_id)
+        conn.executemany("INSERT OR IGNORE INTO partner_tags (partner_id, tag) VALUES (?, ?)",
+                         [(partner_id, t) for t in body.tags])
+        conn.commit()
+        return detail(conn, partner_id)
+
+    @app.delete("/partners/{partner_id}/tags/{tag}", summary="Remove a tag from a partner",
+                responses={404: {"model": Problem, "description": "No partner with this id, or it lacks the tag"}})
+    def remove_tag(partner_id: int, tag: str, conn: sqlite3.Connection = Depends(get_conn)) -> PartnerDetail:
+        """Upper or lower case does not matter: removing `FinTech` removes `fintech`."""
+        rec = partner_or_404(conn, partner_id)
+        wanted = normalise(tag)
+        stored = [t for t in rec["tags"] if normalise(t) == wanted]
+        if not stored:
+            raise HTTPException(404, f"partner {partner_id} has no tag '{wanted}'; "
+                                     f"its tags are: {', '.join(rec['tags']) or 'none'}")
+        conn.executemany("DELETE FROM partner_tags WHERE partner_id = ? AND tag = ?",
+                         [(partner_id, t) for t in stored])
+        conn.commit()
+        return detail(conn, partner_id)
 
     @app.get("/partners/{partner_id}", summary="One partner: record, fit breakdown, stage history, contacts",
              responses=not_found)
