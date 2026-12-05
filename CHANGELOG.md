@@ -43,3 +43,10 @@ All notable changes to this project are listed here.
   each stage. `--json` gives the same figures as JSON. They come from SQL views
   (`stage_spells`, `stage_conversion`, `stage_time`, `response_rate`) created in every
   database, so any SQLite tool can read them.
+- The `metrics` command also prints censoring-aware figures: matured-cohort conversion
+  (only partners who entered a stage at least `--window` days earlier, default 30,
+  counting a move within that many days) and the Kaplan-Meier median time in each
+  stage, which counts stays still open as "at least this long" instead of leaving them
+  out. Both are worked out as of `--as-of` (default: the last date in the stage
+  history) and ignore anything recorded later. `--json` adds them under
+  `censoring_aware`, with the survival table behind each median.

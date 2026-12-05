@@ -333,15 +333,88 @@ have not ended yet are simply left out of time in stage. Both choices bend the n
 in a known direction: conversion comes out too low and times come out too short,
 because the long stays are exactly the ones still running. The app shows how many
 partners are still in each stage next to every number, so the reader can see how much
-is unfinished. The next part of the project builds corrected versions and measures how
-far off these naive ones are.
+is unfinished. Section 9 builds the corrected versions.
 
 On the invented demo data (`python -m partner_followup metrics --db demo.db`), 6 of
 the 9 partners written to replied (66.7%), but only 5 reached "responded": Summit
 Student Ventures replied on 1 December and nobody moved its stage. The two numbers
 disagreeing is a useful check that the records are up to date.
 
-## 9. The real data, and why it is loan applications
+## 9. Pipeline numbers, corrected for partners still open
+
+A partner still sitting in a stage is called **censored**: we know it has been there
+*at least* this long, but not how the stay ends. The naive numbers either count it as
+a failure (conversion) or ignore it (time in stage). Two standard fixes, both written
+in `src/partner_followup/censoring.py` and both worked out "as of" a date:
+
+### Matured cohorts, for conversion
+
+Only judge partners who have had enough time. Pick a window, say 30 days. A partner
+counts only if it entered the stage at least 30 days before the as-of date (its
+**cohort** has **matured**), and it counts as converted only if it reached the next
+stage within those 30 days. Everyone counted had the same 30 days to convert, so a
+partner emailed yesterday no longer drags the rate down.
+
+On the demo data, as of 4 December: of the 9 partners who reached "contacted", 6 were
+contacted on or before 4 November. Of those 6, 4 replied and moved on within 30 days
+(Lumen was lost, Kestrel is still waiting). Matured conversion is 4 / 6 = 66.7%, where
+the naive snapshot said 5 / 9 = 55.6%. The cost is a smaller count: three recent
+partners are simply left out, and for the later stages only one to three partners are
+old enough, which is too few to read anything into.
+
+### Kaplan-Meier, for time in stage
+
+Kaplan-Meier is a method from medical statistics (how long patients stay well when
+some are still in the study). It keeps the open stays instead of throwing them away.
+Picture lining every stay up by its length, and walking along the days:
+
+- On a day when some stays **end**, the share still in the stage drops by the
+  fraction that ended out of those still **at risk** (not yet ended and still watched).
+- On a day when an open stay reaches its length so far, it leaves the at-risk group
+  quietly: it did not end, we just stop watching. This is the key move.
+- If an open stay and an ending fall on the same day, the open one still counts as at
+  risk for that ending, because it had not ended.
+
+The **median** is the first day on which the share still in the stage falls to one
+half or below. If it lands exactly on one half, take the midpoint to the next day a
+stay ends, so that with no open stays it gives the ordinary median. If the share never
+falls to one half (for example, every stay is still open), the answer is "not reached
+yet", which is honest: we do not know.
+
+**Worked example, from the tests.** Eight stays: four ended after 2, 4, 4 and 9 days;
+four are still open after 4, 6, 12 and 15 days.
+
+| Day | At risk | Ended | Still open, stop watching | Share still in stage |
+|---|---|---|---|---|
+| 2 | 8 | 1 | 0 | 7/8 = 0.875 |
+| 4 | 7 | 2 | 1 | 7/8 x 5/7 = 5/8 = 0.625 |
+| 6 | 4 | 0 | 1 | 0.625 (no one ended) |
+| 9 | 3 | 1 | 0 | 5/8 x 2/3 = 5/12 = 0.417 |
+| 12 | 2 | 0 | 1 | 0.417 |
+| 15 | 1 | 0 | 1 | 0.417 |
+
+The share first falls below one half on day 9, so the median is **9 days**. The naive
+median, taken from the four finished stays only (2, 4, 4, 9), is **4 days**: leaving
+out the open stays, which are the long ones, halves the answer. The test checks every
+cell of this table, as exact fractions, and the median.
+
+**On the demo data**, as of 4 December, the naive median time in "contacted" is 6 days,
+from six finished stays. But Summit, Quarry Street and Kestrel have been waiting 9, 15
+and 30 days. Counting them as "at least that long" gives a Kaplan-Meier median of
+**11 days**. For a follow-up cadence that is a real difference: expecting replies
+within a week is optimistic.
+
+Two cautions. Kaplan-Meier assumes a partner still open is as likely to move on soon
+as the finished ones were at the same point; a partner that has gone cold but was
+never marked lost breaks that, which is one more reason to record "lost" promptly.
+And on twelve invented partners, none of this proves which estimate is closer to the
+truth. That is what the replay on real data (next section) is for.
+
+`python -m partner_followup metrics --db demo.db --as-of 2026-12-04` prints both the
+naive and the corrected tables; add `--window 14` for a different window and `--json`
+to see the full survival table behind each median.
+
+## 10. The real data, and why it is loan applications
 
 The next part of the project (see the roadmap) is about correcting pipeline numbers
 such as "what share of contacted partners end up won" and "how long does a partner sit
@@ -353,13 +426,7 @@ called **censored**: we know they have been in the pipeline at least this long, 
 how it ends. A naive snapshot treats them as if the story were over, so it reports
 conversion that is too low and times in stage that are too short.
 
-Two standard fixes will be built and compared:
-
-- **Matured cohorts:** only count partners who entered long enough ago that nearly all
-  of them have finished.
-- **Kaplan-Meier:** a method from medical statistics that uses the open cases for as
-  long as they were observed instead of throwing them away.
-
+The two standard fixes, matured cohorts and Kaplan-Meier, are built (section 9).
 To check which estimate is closer to the truth, you need a pipeline whose ending you
 already know. No public dataset holds real partnership pipelines, so the project uses
 a real, public, anonymised log of 31,509 loan applications (BPI Challenge 2017). Each
@@ -404,6 +471,15 @@ anyone with a database tool (or a BI dashboard) gets the same numbers as the app
 without running any Python. The "next entry" lookup and the median use window
 functions, which compare each row with the rows around it in the same partner's or
 stage's history.
+
+**Why is Kaplan-Meier written in Python and not SQL like the naive views?** Each
+step depends on the step before (the share still in the stage is multiplied down day
+by day), which is clumsy in SQL and easy to follow in a short loop. The stays it reads
+still come from the `stage_spells` view, so both versions start from the same data.
+
+**Why not just wait until every partner has finished?** Some never do, and the people
+asking want an answer this month. Kaplan-Meier uses what is already known about the
+open partners ("at least 30 days") instead of waiting or guessing.
 
 **Why show the naive numbers at all if they are biased?** Because they are the numbers
 people already quote. A correction is only convincing next to the thing it corrects.

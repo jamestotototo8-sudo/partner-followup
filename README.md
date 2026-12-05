@@ -5,9 +5,10 @@ tags, scores how well each partner fits using a written points rule, tracks each
 partner through the outreach pipeline, and lists who needs a follow-up today and why.
 It never sends email: the follow-up queue is a to-do list for a person.
 
-Status: foundation (v0.1.0). The naive pipeline metrics are built; the
-censoring-aware versions and the replay test on real data described below under
-Approach are planned, not built yet; see [docs/ROADMAP.md](docs/ROADMAP.md).
+Status: foundation (v0.1.0). The naive pipeline metrics and their censoring-aware
+versions (matured cohorts and Kaplan-Meier) are built; the replay test on real data
+described below under Approach is planned, not built yet; see
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ![The /docs page after running GET /followups for 4 December 2026 on the invented demo data](docs/followups_docs.png)
 
@@ -86,6 +87,19 @@ a shared spreadsheet. Three things go wrong:
   unfinished stay is left out of time in stage. These are the numbers people quote,
   and the baseline the censoring-aware versions will be compared with.
   `python -m partner_followup metrics` prints them.
+- **Censoring-aware metrics in plain Python.** A partner still in a stage is
+  *censored*: we know it has been there at least so long, not how the stay ends.
+  `censoring.py` gives two corrections, worked out as of a date (`--as-of`, default
+  the last date in the stage history), ignoring anything recorded after it.
+  *Matured-cohort conversion*: only partners who first entered a stage at least
+  `--window` days earlier (default 30) are counted, and conversion means reaching the
+  next stage within that many days, so every partner counted had the same time to
+  convert. *Kaplan-Meier time in stage*: every stay counts; an open one adds to the
+  number at risk until the day it was last seen, then drops out without counting as
+  an exit. The median is the first day the share still in the stage falls to one half
+  or below (the midpoint to the next exit if it lands exactly on one half, so with
+  nothing open it equals the ordinary median). Survival is kept as exact fractions,
+  and the table behind each median is in the `--json` output.
 - **Real data for the metric test (planned).** No public dataset holds real partnership
   pipelines, so the metric code will be checked on the BPI Challenge 2017 loan
   application log: real, anonymised, timestamped stage histories. The plan is to freeze
@@ -113,6 +127,8 @@ flowchart LR
     FU --> CLI["CLI<br/>seed, export, followups,<br/>metrics, serve"]
     DB --> MET["metric views<br/>stage_spells, stage_conversion,<br/>stage_time, response_rate"]
     MET --> CLI
+    MET --> CEN["censoring<br/>matured cohorts,<br/>Kaplan-Meier"]
+    CEN --> CLI
     DB --> EXP["export<br/>import-format CSV,<br/>formula cells quoted"]
     EXP -->|edit in a sheet, import again| CSV
     PIPE --> API
@@ -134,6 +150,7 @@ flowchart LR
 | `importer.py` | Field checks shared with the API, row-level rejections, safe re-import |
 | `export.py` | Write the import-format CSVs, quoting cells a spreadsheet would run as formulas |
 | `metrics.py` | The naive conversion, time in stage and response rate SQL views, and a text report of them |
+| `censoring.py` | Matured-cohort conversion and Kaplan-Meier time in stage as of a date, in plain Python |
 | `bpi.py` | Parse the BPI 2017 log, load the extract, freeze it at a cutoff |
 | `api.py` | HTTP endpoints with typed request and response models; the OpenAPI `/docs` page is the interface |
 | `cli.py` | `seed`, `export`, `followups`, `metrics`, `serve` |
@@ -196,7 +213,43 @@ partners written to replied (66.7%). The response rate is higher than the 5 who
 reached `responded` because Summit Student Ventures replied on 1 December and its
 stage was never moved. The 3 partners still in `contacted` count against
 conversion even though two of them were first emailed less than two weeks
-before the last date in the data; that is the bias the next step measures.
+before the last date in the data; that is the bias the censoring-aware versions
+correct.
+
+**Censoring-aware metrics on the same demo data, illustrative only**
+(`python -m partner_followup metrics --db demo.db --as-of 2026-12-04`, 30-day
+window; the contacted rows are worked by hand in `tests/test_censoring.py`):
+
+| Step | Entered | Matured (entered by 4 Nov) | Moved on within 30 days | Matured conversion | Naive |
+|---|---|---|---|---|---|
+| identified -> researched | 12 | 10 | 9 | 90.0% | 91.7% |
+| researched -> contacted | 11 | 9 | 7 | 77.8% | 81.8% |
+| contacted -> responded | 9 | 6 | 4 | 66.7% | 55.6% |
+| responded -> meeting | 5 | 3 | 3 | 100.0% | 60.0% |
+| meeting -> proposal | 3 | 2 | 2 | 100.0% | 66.7% |
+| proposal -> won | 2 | 1 | 1 | 100.0% | 50.0% |
+
+| Stage | Stays | Finished | Still open (censored) | Kaplan-Meier median days | Naive median days |
+|---|---|---|---|---|---|
+| identified | 12 | 11 | 1 | 4.5 | 4 |
+| researched | 11 | 10 | 1 | 5 | 4 |
+| contacted | 9 | 6 | 3 | 11 | 6 |
+| responded | 5 | 4 | 1 | 14.5 | 14.5 |
+| meeting | 3 | 2 | 1 | 13 | 13 |
+| proposal | 2 | 1 | 1 | 17 | 17 |
+| parked | 1 | 0 | 1 | not reached | - |
+
+The clearest gap is time in contacted: the naive median of 6 days uses only the six
+finished stays, while three partners have been waiting 9, 15 and 30 days; counting
+them as "at least that long" puts the median at 11 days. The later steps rest on one
+to three matured partners, so their 100% says little. On 12 partners none of this is
+evidence about which estimate is better; that is what the planned BPI replay is for.
+
+On the ten-partner test history frozen on its last date (17 April), the Kaplan-Meier
+medians are identified 6, researched 6.5, contacted 8, responded 8.5, meeting 11.5,
+proposal 15 and parked 24 days, against naive 6, 6, 7, 8, 9, 15 and 24; matured
+conversion from contacted to responded with a 14-day window is 5 of 7, against the
+naive 6 of 8.
 
 The ten-partner test history gives values worked out by hand in the test comments:
 conversion from contacted to responded 6 of 8 (75%), median time in contacted 7 days
@@ -216,7 +269,7 @@ python -m pytest -q                                   # run the tests
 python -m partner_followup seed --db demo.db          # load the invented demo partners
 python -m partner_followup followups --db demo.db --as-of 2026-12-04
 python -m partner_followup export --db demo.db --folder sheet   # partners.csv, stages.csv, contacts.csv
-python -m partner_followup metrics --db demo.db       # naive conversion, time in stage, response rate (--json too)
+python -m partner_followup metrics --db demo.db --as-of 2026-12-04   # naive and censoring-aware metrics (--window, --json)
 python -m partner_followup serve --db demo.db         # then open http://127.0.0.1:8000/docs
 ```
 
@@ -274,6 +327,15 @@ pip install playwright && python scripts/screenshot_docs.py   # re-take the scre
   `www.acme.example`. Re-importing the sheet then adds `acme.example` as a new partner,
   and the import report lists the pair as a possible duplicate.
 - Follow-up done and snooze actions are not exported; they live only in the database.
+- The censoring-aware figures need a choice of window. A longer window counts fewer,
+  older partners; a shorter one misses conversions that take longer than the window.
+  30 days is a default, not a finding.
+- Kaplan-Meier assumes a partner still open is as likely to move on soon as the
+  finished partners were at the same point. A partner that has quietly gone cold but
+  was never marked lost breaks that assumption and keeps the median too long.
+- Kaplan-Meier treats every way out of a stage (next stage, lost, parked) as an exit,
+  like the naive time in stage. It measures how long partners stay, not how long they
+  take to say yes.
 - The metric views are naive by design. Conversion counts a partner still in a stage
   as not converted, so it reads low while a pipeline is young; time in stage leaves
   out unfinished stays, so it reads short. Both are biased in a known direction.
