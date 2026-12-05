@@ -21,7 +21,8 @@ from .followups import load_config, queue
 from .importer import (CHANNELS, DIRECTIONS, RowError, clean_audience, clean_channel, clean_date,
                        clean_direction, clean_domain, clean_flag, clean_tags, clean_text,
                        find_partner, insert_contact, insert_partner)
-from .pipeline import IllegalTransition, current_stage, history, move
+from .pipeline import STAGES, IllegalTransition, current_stage, history, move
+from .segments import BadFilter, Segment, normalise
 from .tasks import TaskRefused, record, task_history
 
 DESCRIPTION = """
@@ -251,10 +252,29 @@ class NewPartner(BaseModel):
     @field_validator("tags")
     @classmethod
     def _tags(cls, v: list[str]) -> list[str]:
-        for tag in v:
-            if ";" in tag:
-                raise RowError(f"tag '{tag}' contains ';', which separates tags in the CSV format")
-        return clean_tags(v)
+        return _check_tags(v)
+
+
+def _check_tags(values: list[str]) -> list[str]:
+    for tag in values:
+        if ";" in tag:
+            raise RowError(f"tag '{tag}' contains ';', which separates tags in the CSV format")
+    return clean_tags(values)
+
+
+class NewTags(BaseModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{"tags": ["Fintech"]}]})
+
+    tags: list[str] = Field(min_length=1, description="Tags to add; stored in lower case. "
+                                                      "A tag the partner already has is left as it is.")
+
+    @field_validator("tags")
+    @classmethod
+    def _tags(cls, v: list[str]) -> list[str]:
+        cleaned = _check_tags(v)
+        if not cleaned:
+            raise ValueError("give at least one tag that is not blank")
+        return cleaned
 
 
 class NewContact(BaseModel):
@@ -373,14 +393,40 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
 
     not_found = {404: {"model": Problem, "description": "No partner with this id"}}
 
-    @app.get("/partners", summary="List partners with stage and fit score")
-    def list_partners(conn: sqlite3.Connection = Depends(get_conn)) -> list[PartnerSummary]:
+    def segment_or_422(**kwargs) -> Segment:
+        try:
+            return Segment.build(**kwargs)
+        except BadFilter as e:
+            raise HTTPException(422, str(e)) from None
+
+    bad_filter = {422: {"model": Problem, "description": "A filter value is blank, negative or not a stage"}}
+
+    @app.get("/partners", summary="List partners with stage and fit score, optionally one segment",
+             responses=bad_filter)
+    def list_partners(
+        tag: list[str] = Query(default=[], examples=[["fintech"]],
+                               description="Keep partners carrying this tag; repeat it to require "
+                                           "several tags at once. Upper or lower case does not matter."),
+        stage: str | None = Query(default=None, examples=["contacted"],
+                                  description=f"Keep partners whose current stage is this one: {', '.join(STAGES)}."),
+        min_fit: int | None = Query(default=None, examples=[50],
+                                    description="Keep partners whose fit score is at least this."),
+        owner: str | None = Query(default=None, examples=["kb"],
+                                  description="Keep partners with this owner. Upper or lower case does not matter."),
+        conn: sqlite3.Connection = Depends(get_conn),
+    ) -> list[PartnerSummary]:
+        """With no query parameters every partner is listed. Each parameter given narrows
+        the list, and a partner must meet all of them."""
+        segment = segment_or_422(tags=tag, stage=stage, min_fit=min_fit, owner=owner)
         out = []
         for (pid,) in conn.execute("SELECT id FROM partners ORDER BY name").fetchall():
             rec = partner_or_404(conn, pid)
-            out.append({"id": pid, "name": rec["name"], "category": rec["category"],
-                        "tags": rec["tags"], "stage": current_stage(conn, pid),
-                        "fit_score": score(rec, rule).total})
+            item = {"id": pid, "name": rec["name"], "category": rec["category"],
+                    "tags": rec["tags"], "stage": current_stage(conn, pid),
+                    "fit_score": score(rec, rule).total}
+            if segment.matches(tags=item["tags"], stage=item["stage"], fit_score=item["fit_score"],
+                               owner=rec["owner"]):
+                out.append(item)
         return out
 
     @app.post("/partners", status_code=201, summary="Add a partner",
@@ -422,6 +468,31 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         conn.commit()
         return LoggedContact(id=cid, partner_id=partner_id, contacted_on=body.contacted_on,
                              channel=body.channel, direction=body.direction, summary=body.summary)
+
+    @app.post("/partners/{partner_id}/tags", summary="Add tags to a partner", responses=not_found)
+    def add_tags(partner_id: int, body: NewTags, conn: sqlite3.Connection = Depends(get_conn)) -> PartnerDetail:
+        """Returns the partner with its new tag list and fit score, since scoring tags
+        (fintech, students, founders, b2b) change the score."""
+        partner_or_404(conn, partner_id)
+        conn.executemany("INSERT OR IGNORE INTO partner_tags (partner_id, tag) VALUES (?, ?)",
+                         [(partner_id, t) for t in body.tags])
+        conn.commit()
+        return detail(conn, partner_id)
+
+    @app.delete("/partners/{partner_id}/tags/{tag}", summary="Remove a tag from a partner",
+                responses={404: {"model": Problem, "description": "No partner with this id, or it lacks the tag"}})
+    def remove_tag(partner_id: int, tag: str, conn: sqlite3.Connection = Depends(get_conn)) -> PartnerDetail:
+        """Upper or lower case does not matter: removing `FinTech` removes `fintech`."""
+        rec = partner_or_404(conn, partner_id)
+        wanted = normalise(tag)
+        stored = [t for t in rec["tags"] if normalise(t) == wanted]
+        if not stored:
+            raise HTTPException(404, f"partner {partner_id} has no tag '{wanted}'; "
+                                     f"its tags are: {', '.join(rec['tags']) or 'none'}")
+        conn.executemany("DELETE FROM partner_tags WHERE partner_id = ? AND tag = ?",
+                         [(partner_id, t) for t in stored])
+        conn.commit()
+        return detail(conn, partner_id)
 
     @app.get("/partners/{partner_id}", summary="One partner: record, fit breakdown, stage history, contacts",
              responses=not_found)
@@ -475,13 +546,22 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         partner_or_404(conn, partner_id)
         return task_history(conn, partner_id, config)
 
-    @app.get("/followups", summary="Who is due for a follow-up, and why")
+    @app.get("/followups", summary="Who is due for a follow-up, and why", responses=bad_filter)
     def followups(
         as_of: date = Query(default_factory=date.today, examples=["2026-12-04"],
                             description="Day to build the queue for (YYYY-MM-DD). Defaults to today."),
+        owner: str | None = Query(default=None, examples=["kb"],
+                                  description="Only this owner's partners. Upper or lower case does not matter."),
+        min_fit: int | None = Query(default=None, examples=[50],
+                                    description="Only partners whose fit score is at least this."),
         conn: sqlite3.Connection = Depends(get_conn),
     ) -> FollowUpQueue:
-        items = queue(conn, as_of, rule, config)
+        """Filters only remove items; the order and the due dates of the rest are unchanged,
+        and `count` is the number of items left."""
+        segment = segment_or_422(owner=owner, min_fit=min_fit)
+        owners = dict(conn.execute("SELECT id, owner FROM partners").fetchall())
+        items = [i for i in queue(conn, as_of, rule, config)
+                 if segment.matches(tags=(), stage=i.stage, fit_score=i.fit_score, owner=owners[i.partner_id])]
         return {"as_of": as_of.isoformat(), "count": len(items), "items": [i.as_dict() for i in items]}
 
     return app

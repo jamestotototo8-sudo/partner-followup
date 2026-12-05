@@ -183,7 +183,44 @@ Logging a contact moves the follow-up clock. If Quarry Street Accelerator, due s
 7 December. If Kestrel Launch Lab replies on 4 December while still in "contacted", it
 is flagged that same day as a reminder to record the response.
 
-## 7. The real data, and why it is loan applications
+## 7. Working one segment at a time
+
+An associate rarely works the whole list at once. On Monday it might be "fintech
+partners", on Tuesday "everyone I own who is waiting on a reply". The list of partners
+and the follow-up queue can both be narrowed with filters:
+
+| Filter | On | Keeps |
+|---|---|---|
+| `tag` | partners | partners with that tag; repeat it to require several tags |
+| `stage` | partners | partners whose current stage is that one |
+| `min_fit` | partners, queue | partners whose fit score is at least that number |
+| `owner` | partners, queue | partners owned by that person |
+
+Two rules make the answers predictable:
+
+- **Every filter must hold** (an AND, not an OR). Asking for `tag=fintech` and
+  `min_fit=60` gives partners that are tagged fintech *and* score 60 or more.
+- **Upper or lower case does not matter** for tags and owners. `FinTech`, `fintech` and
+  ` FINTECH ` are the same tag, because people type tags differently and a filter that
+  silently missed half of them would be worse than no filter.
+
+**Worked example on the invented demo data.** Five partners are tagged fintech:
+Harborview (fit 95), Quarry Street (72), Northgate (65), Orbit (65) and Pinecrest (55).
+Add `min_fit=60` and Pinecrest drops out, leaving four. Separately, three partners are
+in "contacted": Quarry Street (owner jr, 72), Summit Student Ventures (jr, 52) and
+Kestrel Launch Lab (kb, 50). Ask for `stage=contacted&owner=jr&min_fit=50` and Kestrel
+drops out on owner, leaving two. The tests check exactly these lists.
+
+On the follow-up queue for Friday 4 December, the 8 items split into 3 for kb and 5 for
+jr. Filtering keeps the order and due dates of what is left; it only hides items.
+
+Tags can be added or removed from the `/docs` page. Because some tags carry points,
+the answer shows the new fit score: adding fintech to Kestrel Launch Lab raises its
+tags line from 5 (founders) to 15 (founders 5 + fintech 10), so its score goes from 50
+to 60. One caution: re-importing the partners spreadsheet resets each partner's tags to
+what the sheet says, so a tag added in the app should be added to the sheet too.
+
+## 8. The real data, and why it is loan applications
 
 The next part of the project (see the roadmap) is about pipeline numbers such as
 "what share of contacted partners end up won" and "how long does a partner sit in each
@@ -232,6 +269,10 @@ stop being trustworthy: a snooze always has a return date and a written reason, 
 
 **How do you know the numbers are right?** Each test uses a small example worked out
 by hand, like the Kestrel examples above, and checks the code gets the same answer.
+
+**Why AND and not OR for filters?** A segment is a narrowing: each condition you add
+should make the list shorter, never longer. With AND, adding a filter can only remove
+partners, which is what people expect.
 
 **Does it email partners?** No. There is a test that fails if any mail-sending code or
 library is ever added.

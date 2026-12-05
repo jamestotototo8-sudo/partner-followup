@@ -20,3 +20,10 @@ All notable changes to this project are listed here.
   queue until the next contact or stage move; a snoozed item returns on its date, or the next
   business day if that is a weekend or holiday. Every action is kept, append-only, and listed
   by `GET /partners/{id}/followup/history`. Queue items back from a snooze show `snoozed_until`.
+- `GET /partners` can be filtered by `tag` (repeat it to require several tags), `stage`,
+  `min_fit` and `owner`, and `GET /followups` by `owner` and `min_fit`. Filters combine
+  with AND; tags and owners match regardless of case. An unknown stage, a blank tag or
+  owner, or a negative `min_fit` is refused with a 422.
+- New `POST /partners/{id}/tags` and `DELETE /partners/{id}/tags/{tag}` add and remove
+  tags and return the partner with its updated fit score.
+- The invented demo partners now have two owners, `kb` and `jr`, six each.
