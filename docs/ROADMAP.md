@@ -38,7 +38,8 @@ order, each with its own tests.
    `stage_time`, `response_rate`, and the `metrics` command)
 8. Censoring-aware metrics: matured cohorts and Kaplan-Meier (done: `censoring.py`,
    `--as-of` and `--window` on the `metrics` command)
-9. Map BPI 2017 application statuses onto pipeline stages
+9. Map BPI 2017 application statuses onto pipeline stages (done: `bpi_stages.py`, the
+   `bpi-stages` command, mapping and reasoning in docs/DATA.md)
 10. Replay benchmark: naive versus censoring-aware against later outcomes
 11. Run the replay on the full BPI 2017 log and report results
 12. Metrics endpoints and a weekly Excel export (openpyxl)

@@ -50,3 +50,8 @@ All notable changes to this project are listed here.
   out. Both are worked out as of `--as-of` (default: the last date in the stage
   history) and ignore anything recorded later. `--json` adds them under
   `censoring_aware`, with the survival table behind each median.
+- New `bpi-stages` command maps the BPI 2017 loan-application statuses onto five ordered
+  stages (`created`, `accepted`, `offer_sent`, `validating`, then `won` or `lost`) and runs
+  the same naive and censoring-aware metrics on them. It reads the committed sample by
+  default, or the full log with `--events`; `--as-of`, `--window` and `--json` work as in
+  `metrics`. The mapping and its reasons are in docs/DATA.md.
