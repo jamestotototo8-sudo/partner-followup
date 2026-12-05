@@ -21,7 +21,8 @@ from .followups import load_config, queue
 from .importer import (CHANNELS, DIRECTIONS, RowError, clean_audience, clean_channel, clean_date,
                        clean_direction, clean_domain, clean_flag, clean_tags, clean_text,
                        find_partner, insert_contact, insert_partner)
-from .pipeline import IllegalTransition, current_stage, history, move
+from .pipeline import STAGES, IllegalTransition, current_stage, history, move
+from .segments import BadFilter, Segment
 from .tasks import TaskRefused, record, task_history
 
 DESCRIPTION = """
@@ -373,14 +374,40 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
 
     not_found = {404: {"model": Problem, "description": "No partner with this id"}}
 
-    @app.get("/partners", summary="List partners with stage and fit score")
-    def list_partners(conn: sqlite3.Connection = Depends(get_conn)) -> list[PartnerSummary]:
+    def segment_or_422(**kwargs) -> Segment:
+        try:
+            return Segment.build(**kwargs)
+        except BadFilter as e:
+            raise HTTPException(422, str(e)) from None
+
+    bad_filter = {422: {"model": Problem, "description": "A filter value is blank, negative or not a stage"}}
+
+    @app.get("/partners", summary="List partners with stage and fit score, optionally one segment",
+             responses=bad_filter)
+    def list_partners(
+        tag: list[str] = Query(default=[], examples=[["fintech"]],
+                               description="Keep partners carrying this tag; repeat it to require "
+                                           "several tags at once. Upper or lower case does not matter."),
+        stage: str | None = Query(default=None, examples=["contacted"],
+                                  description=f"Keep partners whose current stage is this one: {', '.join(STAGES)}."),
+        min_fit: int | None = Query(default=None, examples=[50],
+                                    description="Keep partners whose fit score is at least this."),
+        owner: str | None = Query(default=None, examples=["kb"],
+                                  description="Keep partners with this owner. Upper or lower case does not matter."),
+        conn: sqlite3.Connection = Depends(get_conn),
+    ) -> list[PartnerSummary]:
+        """With no query parameters every partner is listed. Each parameter given narrows
+        the list, and a partner must meet all of them."""
+        segment = segment_or_422(tags=tag, stage=stage, min_fit=min_fit, owner=owner)
         out = []
         for (pid,) in conn.execute("SELECT id FROM partners ORDER BY name").fetchall():
             rec = partner_or_404(conn, pid)
-            out.append({"id": pid, "name": rec["name"], "category": rec["category"],
-                        "tags": rec["tags"], "stage": current_stage(conn, pid),
-                        "fit_score": score(rec, rule).total})
+            item = {"id": pid, "name": rec["name"], "category": rec["category"],
+                    "tags": rec["tags"], "stage": current_stage(conn, pid),
+                    "fit_score": score(rec, rule).total}
+            if segment.matches(tags=item["tags"], stage=item["stage"], fit_score=item["fit_score"],
+                               owner=rec["owner"]):
+                out.append(item)
         return out
 
     @app.post("/partners", status_code=201, summary="Add a partner",
@@ -475,13 +502,22 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         partner_or_404(conn, partner_id)
         return task_history(conn, partner_id, config)
 
-    @app.get("/followups", summary="Who is due for a follow-up, and why")
+    @app.get("/followups", summary="Who is due for a follow-up, and why", responses=bad_filter)
     def followups(
         as_of: date = Query(default_factory=date.today, examples=["2026-12-04"],
                             description="Day to build the queue for (YYYY-MM-DD). Defaults to today."),
+        owner: str | None = Query(default=None, examples=["kb"],
+                                  description="Only this owner's partners. Upper or lower case does not matter."),
+        min_fit: int | None = Query(default=None, examples=[50],
+                                    description="Only partners whose fit score is at least this."),
         conn: sqlite3.Connection = Depends(get_conn),
     ) -> FollowUpQueue:
-        items = queue(conn, as_of, rule, config)
+        """Filters only remove items; the order and the due dates of the rest are unchanged,
+        and `count` is the number of items left."""
+        segment = segment_or_422(owner=owner, min_fit=min_fit)
+        owners = dict(conn.execute("SELECT id, owner FROM partners").fetchall())
+        items = [i for i in queue(conn, as_of, rule, config)
+                 if segment.matches(tags=(), stage=i.stage, fit_score=i.fit_score, owner=owners[i.partner_id])]
         return {"as_of": as_of.isoformat(), "count": len(items), "items": [i.as_dict() for i in items]}
 
     return app
