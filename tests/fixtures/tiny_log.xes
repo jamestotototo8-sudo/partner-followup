@@ -1,0 +1,37 @@
+<?xml version="1.0" ?>
+<!-- Synthetic two-case log written by hand for tests. Same structure as the
+     BPI Challenge 2017 file; the values are made up. -->
+<log xes.version="1849.2016">
+  <trace>
+    <string key="ApplicationType" value="New credit"/>
+    <string key="concept:name" value="Application_100"/>
+    <event>
+      <string key="concept:name" value="A_Create Application"/>
+      <string key="EventOrigin" value="Application"/>
+      <date key="time:timestamp" value="2016-01-04T09:00:00.000+01:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="W_Handle leads"/>
+      <string key="EventOrigin" value="Workflow"/>
+      <date key="time:timestamp" value="2016-01-04T09:05:00.000+01:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="A_Submitted"/>
+      <string key="EventOrigin" value="Application"/>
+      <date key="time:timestamp" value="2016-01-04T09:10:00.500Z"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="Application_250"/>
+    <event>
+      <string key="concept:name" value="O_Created"/>
+      <string key="EventOrigin" value="Offer"/>
+      <date key="time:timestamp" value="2016-02-01T10:00:00.000Z"/>
+    </event>
+    <event>
+      <string key="concept:name" value="A_Pending"/>
+      <string key="EventOrigin" value="Application"/>
+      <date key="time:timestamp" value="2016-02-03T12:00:00.000Z"/>
+    </event>
+  </trace>
+</log>
