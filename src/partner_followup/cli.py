@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 
 from .db import connect
-from .followups import queue
+from .followups import load_config, queue
 from .importer import import_folder
 
 DEMO_FOLDER = Path(__file__).resolve().parents[2] / "data" / "demo"
@@ -35,7 +35,7 @@ def cmd_seed(args) -> int:
 def cmd_followups(args) -> int:
     conn = connect(args.db)
     as_of = date.fromisoformat(args.as_of) if args.as_of else date.today()
-    items = queue(conn, as_of)
+    items = queue(conn, as_of, config=load_config(args.followups_config))
     if args.json:
         print(json.dumps([i.as_dict() for i in items], indent=2))
         return 0
@@ -51,7 +51,7 @@ def cmd_serve(args) -> int:
 
     from .api import create_app
 
-    uvicorn.run(create_app(args.db), host=args.host, port=args.port)
+    uvicorn.run(create_app(args.db, args.followups_config), host=args.host, port=args.port)
     return 0
 
 
@@ -69,12 +69,16 @@ def main(argv: list[str] | None = None) -> int:
     fu.add_argument("--db", default="demo.db")
     fu.add_argument("--as-of", help="YYYY-MM-DD, default today")
     fu.add_argument("--json", action="store_true")
+    fu.add_argument("--followups-config", metavar="PATH",
+                    help="TOML file with waits and holidays (default: the shipped followups.toml)")
     fu.set_defaults(func=cmd_followups)
 
     serve = sub.add_parser("serve", help="start the API; open /docs in a browser")
     serve.add_argument("--db", default="demo.db")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--followups-config", metavar="PATH",
+                       help="TOML file with waits and holidays (default: the shipped followups.toml)")
     serve.set_defaults(func=cmd_serve)
 
     args = parser.parse_args(argv)

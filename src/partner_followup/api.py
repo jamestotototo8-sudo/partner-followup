@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from . import __version__
 from .db import connect
 from .fit_score import load_rule, score
-from .followups import queue
+from .followups import load_config, queue
 from .pipeline import IllegalTransition, current_stage, history, move
 
 DESCRIPTION = """
@@ -37,9 +37,10 @@ class StageMove(BaseModel):
                                description="Required when moving to lost or parked.")
 
 
-def create_app(db_path: str | Path) -> FastAPI:
+def create_app(db_path: str | Path, followups_config: str | Path | None = None) -> FastAPI:
     app = FastAPI(title="partner-followup", version=__version__, description=DESCRIPTION)
     rule = load_rule()
+    config = load_config(followups_config)
 
     def get_conn() -> Iterator[sqlite3.Connection]:
         conn = connect(db_path)
@@ -93,7 +94,7 @@ def create_app(db_path: str | Path) -> FastAPI:
                             description="Day to build the queue for (YYYY-MM-DD). Defaults to today."),
         conn: sqlite3.Connection = Depends(get_conn),
     ) -> dict:
-        items = queue(conn, as_of, rule)
+        items = queue(conn, as_of, rule, config)
         return {"as_of": as_of.isoformat(), "count": len(items), "items": [i.as_dict() for i in items]}
 
     return app
