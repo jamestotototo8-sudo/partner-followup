@@ -11,6 +11,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+from .metrics import create_views
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS partners (
     id                  INTEGER PRIMARY KEY,
@@ -99,9 +101,10 @@ END;
 
 
 def connect(path: str | Path = ":memory:") -> sqlite3.Connection:
-    """Open a database, turn on foreign keys and make sure the schema exists."""
+    """Open a database, turn on foreign keys and make sure the schema and metric views exist."""
     conn = sqlite3.connect(str(path))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    create_views(conn)
     return conn
