@@ -32,7 +32,8 @@ order, each with its own tests.
    `owner` on `GET /partners`, `owner` and `min_fit` on `GET /followups`, tag endpoints)
 5. Google Sheets compatible CSV export with formula-injection protection (done: `export`
    command, `GET /export/{partners,stages,contacts}.csv`, quote added and removed again)
-6. Stronger duplicate detection on import
+6. Stronger duplicate detection on import (done: domains normalised before matching,
+   same-name partners with different domains reported as possible duplicates)
 7. Naive pipeline metrics as SQL views (conversion, time in stage, response rate)
 8. Censoring-aware metrics: matured cohorts and Kaplan-Meier
 9. Map BPI 2017 application statuses onto pipeline stages

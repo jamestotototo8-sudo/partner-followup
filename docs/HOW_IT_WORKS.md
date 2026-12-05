@@ -155,6 +155,43 @@ name) is skipped and reported with its row number and the reason; the good rows 
 load. Partners are matched by their web domain, so importing the same file twice does
 not create duplicates.
 
+### Catching the same partner typed twice
+
+A shared sheet collects the same partner more than once: one colleague pastes the
+website address from the browser, another types the bare domain. Before matching,
+the importer reduces every domain to its bare form:
+
+| Typed in the sheet | Used for matching |
+|---|---|
+| `acme.example` | `acme.example` |
+| `ACME.example` | `acme.example` |
+| `https://www.Acme.example/` | `acme.example` |
+| `www.acme.example/contact?ref=sheet` | `acme.example` |
+
+So all four rows are the same partner: the first one adds it, the others update it.
+Stage and contact rows go through the same step, so they find the partner too.
+
+Some duplicates do not share a domain: `Lumen Coworking` at `lumen-cowork.example`
+and `Lumen Co-working` at `lumen.example`. The domains differ, so the app cannot
+know whether this is one partner with two websites or two different businesses. It
+does not guess. It compares names with case, spaces and punctuation removed (both
+become `lumencoworking`), keeps both records and lists the pair in the import report
+as a possible duplicate, with the row number, so a person can decide. Merging silently
+would be worse than reporting: two real partners would lose their separate histories.
+
+Checked by running `seed` on a copy of the demo files with two extra rows added
+(the copy was deleted afterwards):
+
+```
+partners.csv: 14 rows, 13 inserted, 1 updated, 0 unchanged, 0 rejected
+  row 15: possible duplicate, kept separate: Lumen Co-working (lumen.example) looks like Lumen Coworking (lumen-cowork.example)
+```
+
+Row 14 gave Harborview's domain as `https://www.Harborview-Founders.example/about`, so
+it updated the existing Harborview record (1 updated) instead of adding a 13th partner.
+The check only spots names that are identical apart from case, spaces and punctuation;
+`The Acme Club` and `Acme Club` are not flagged.
+
 ### Exporting back to a spreadsheet, safely
 
 The data can also go the other way: `python -m partner_followup export --db demo.db

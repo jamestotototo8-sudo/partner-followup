@@ -56,6 +56,12 @@ a shared spreadsheet. Three things go wrong:
 - **CSV import.** Partners, stage history and contact log load from CSV files (the
   format a Google Sheet exports). Bad rows are skipped with the row number and reason;
   importing the same file twice changes nothing.
+- **Duplicate checks on import.** Domains are normalised before matching (lower case,
+  scheme, leading `www.` and any path removed), so `https://www.Acme.example/` updates
+  the `acme.example` record instead of adding a second one. Two partners whose names
+  match once case, spaces and punctuation are ignored (`Lumen Coworking`,
+  `Lumen Co-working`) but whose domains differ are both kept and listed in the import
+  report as possible duplicates, for a person to merge or leave.
 - **CSV export, safe to open in a spreadsheet.** The `export` command and
   `GET /export/{partners,stages,contacts}.csv` write the same three files in the
   importer's format. Any cell starting with `=`, `+`, `-` or `@` (or a tab or carriage
@@ -220,6 +226,13 @@ pip install playwright && python scripts/screenshot_docs.py   # re-take the scre
   a cell starting with `|` or a full-width `＝` is written as it is. The import removes a
   leading quote only in front of `=`, `+`, `-`, `@`, a tab, a carriage return or a second
   quote, so a sheet value typed as `''x` comes back as `'x`.
+- The duplicate check compares names character by character after removing case, spaces
+  and punctuation. It does not catch abbreviations, typos or word order
+  (`Acme Club` against `The Acme Club` or `Acme Clb`), and it only reports; merging two
+  records is left to a person.
+- A database built before domains were normalised may hold a key such as
+  `www.acme.example`. Re-importing the sheet then adds `acme.example` as a new partner,
+  and the import report lists the pair as a possible duplicate.
 - Follow-up done and snooze actions are not exported; they live only in the database.
 - A filter on stage takes one stage at a time; "contacted or responded" needs two calls.
 - No users, logins or permissions: it is a single-user tool on a local database.
