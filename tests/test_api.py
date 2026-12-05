@@ -24,10 +24,10 @@ def test_followup_queue_for_a_fixed_day(client):
     assert body["count"] == 8
     first = body["items"][0]
     # Kestrel: last outreach Wed 11 Nov + 5 business days = Wed 18 Nov;
-    # 19 Nov .. 4 Dec holds 12 business days.
+    # 19 Nov .. 4 Dec holds 12 weekdays, minus Thanksgiving (Thu 26 Nov) = 11.
     assert first["name"] == "Kestrel Launch Lab"
     assert first["due_on"] == "2026-11-18"
-    assert first["business_days_overdue"] == 12
+    assert first["business_days_overdue"] == 11
     assert first["days_since_last_contact"] == 23
     assert sum(l["points"] for l in first["fit_lines"]) == first["fit_score"] == 50
     names = {i["name"] for i in body["items"]}

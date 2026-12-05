@@ -1,7 +1,9 @@
 """Follow-up queue: who needs a nudge today, and why.
 
-Each open stage has a waiting time in business days (Monday to Friday;
-public holidays are not known to the app). The clock starts at the most
+Each open stage has a waiting time in business days: Monday to Friday,
+minus any holiday dates. Waits and holidays are read from followups.toml,
+next to fit_score.toml, so a team can change its cadence without touching
+the code. The clock starts at the most
 recent contact with the partner, or at the date the partner entered its
 current stage if that is later or there is no contact yet. When the
 waiting time has passed, the partner is due; every business day after
@@ -18,40 +20,76 @@ queue is a list for a person to act on.
 from __future__ import annotations
 
 import sqlite3
+import tomllib
 from dataclasses import asdict, dataclass
 from datetime import date, timedelta
-from typing import Any, Mapping
+from importlib import resources
+from pathlib import Path
+from typing import Any, Collection, Mapping
 
 from .fit_score import load_rule, score
+from .pipeline import OPEN_STAGES
 
-# stage -> (business days to wait, what to do)
-RULES: dict[str, tuple[int, str]] = {
-    "researched": (2, "send first outreach"),
-    "contacted": (5, "no reply yet; send a follow-up"),
-    "responded": (2, "they replied; propose a meeting time"),
-    "meeting": (3, "send the meeting recap and proposal"),
-    "proposal": (5, "ask for a decision on the proposal"),
-    "parked": (20, "revisit the parked partner"),
-}
+# Stages a partner can wait in; won and lost are closed and never followed up.
+WAITABLE_STAGES = OPEN_STAGES + ("parked",)
+
+@dataclass(frozen=True)
+class Wait:
+    days: int
+    action: str
 
 
-def add_business_days(start: date, n: int) -> date:
-    """Move n business days forward, skipping Saturdays and Sundays."""
+@dataclass(frozen=True)
+class FollowUpConfig:
+    waits: dict[str, Wait]
+    holidays: frozenset[date] = frozenset()
+
+
+def load_config(path: str | Path | None = None) -> FollowUpConfig:
+    """Read waits and holidays; by default the file shipped with the package."""
+    if path is None:
+        text = resources.files("partner_followup").joinpath("followups.toml").read_text()
+    else:
+        text = Path(path).read_text()
+    raw = tomllib.loads(text)
+    waits = {}
+    for stage, entry in raw.get("waits", {}).items():
+        if stage not in WAITABLE_STAGES:
+            raise ValueError(f"waits: '{stage}' is not an open stage; use one of {', '.join(WAITABLE_STAGES)}")
+        days = entry.get("days")
+        if not isinstance(days, int) or isinstance(days, bool) or days < 0:
+            raise ValueError(f"waits.{stage}.days must be a whole number of 0 or more, got {days!r}")
+        waits[stage] = Wait(days, str(entry.get("action", "follow up")))
+    holidays = set()
+    for value in raw.get("calendar", {}).get("holidays", []):
+        try:
+            holidays.add(value if isinstance(value, date) else date.fromisoformat(value))
+        except (TypeError, ValueError):
+            raise ValueError(f"calendar.holidays: {value!r} is not a YYYY-MM-DD date") from None
+    return FollowUpConfig(waits, frozenset(holidays))
+
+
+def is_business_day(d: date, holidays: Collection[date] = ()) -> bool:
+    return d.weekday() < 5 and d not in holidays
+
+
+def add_business_days(start: date, n: int, holidays: Collection[date] = ()) -> date:
+    """Move n business days forward, skipping weekends and the given holidays."""
     d = start
     while n > 0:
         d += timedelta(days=1)
-        if d.weekday() < 5:
+        if is_business_day(d, holidays):
             n -= 1
     return d
 
 
-def business_days_between(start: date, end: date) -> int:
+def business_days_between(start: date, end: date, holidays: Collection[date] = ()) -> int:
     """Business days after `start` up to and including `end` (0 if end <= start)."""
     count = 0
     d = start
     while d < end:
         d += timedelta(days=1)
-        if d.weekday() < 5:
+        if is_business_day(d, holidays):
             count += 1
     return count
 
@@ -81,9 +119,16 @@ def _partner_records(conn: sqlite3.Connection) -> dict[int, dict]:
     return partners
 
 
-def queue(conn: sqlite3.Connection, as_of: date, rule: Mapping[str, Any] | None = None) -> list[FollowUp]:
+def queue(
+    conn: sqlite3.Connection,
+    as_of: date,
+    rule: Mapping[str, Any] | None = None,
+    config: FollowUpConfig | None = None,
+) -> list[FollowUp]:
     """Partners due or overdue on `as_of`, most overdue first, then by fit score."""
     rule = rule or load_rule()
+    config = config or load_config()
+    holidays = config.holidays
     cutoff = as_of.isoformat()
     partners = _partner_records(conn)
     current = conn.execute(
@@ -99,9 +144,9 @@ def queue(conn: sqlite3.Connection, as_of: date, rule: Mapping[str, Any] | None 
     items = []
     for row in current:
         stage = row["stage"]
-        if stage not in RULES:
+        if stage not in config.waits:
             continue
-        wait, action = RULES[stage]
+        wait, action = config.waits[stage].days, config.waits[stage].action
         last = conn.execute(
             "SELECT contacted_on, direction, channel FROM contacts"
             " WHERE partner_id = ? AND contacted_on <= ? ORDER BY contacted_on DESC, id DESC LIMIT 1",
@@ -115,7 +160,7 @@ def queue(conn: sqlite3.Connection, as_of: date, rule: Mapping[str, Any] | None 
             reason = f"reply received on {last_on} by {last['channel']}, but stage is still 'contacted'; log the response"
         else:
             anchor = max(stage_since, last_on) if last_on else stage_since
-            due = add_business_days(anchor, wait)
+            due = add_business_days(anchor, wait, holidays)
             if last_on and last_on >= stage_since:
                 since = f"last contact {last_on} ({last['direction']}, {last['channel']})"
             elif last_on:
@@ -138,7 +183,7 @@ def queue(conn: sqlite3.Connection, as_of: date, rule: Mapping[str, Any] | None 
                 last_contact=last_on.isoformat() if last_on else None,
                 days_since_last_contact=(as_of - last_on).days if last_on else None,
                 due_on=due.isoformat(),
-                business_days_overdue=business_days_between(due, as_of),
+                business_days_overdue=business_days_between(due, as_of, holidays),
                 reason=reason,
             )
         )
