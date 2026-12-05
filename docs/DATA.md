@@ -10,7 +10,8 @@ The project uses two kinds of data. Only the first one is real.
 | Publisher | 4TU.ResearchData, author Boudewijn van Dongen |
 | Source | https://doi.org/10.4121/uuid:5f3067df-f10b-45da-b98b-86ae4c7a310b |
 | File | `BPI Challenge 2017.xes.gz`, 29,658,747 bytes, MD5 `10b37a2f78e870d78406198403ff13d2` |
-| Licence | 4TU General Terms of Use, https://doi.org/10.4121/resource:terms_of_use (as listed on the dataset page, checked 2026-12-05) |
+| Licence | 4TU General Terms of Use, https://doi.org/10.4121/resource:terms_of_use (as listed on the dataset page, read on 2026-12-05) |
+| Citation | van Dongen, Boudewijn (2017): BPI Challenge 2017. 4TU.ResearchData. Dataset. https://doi.org/10.4121/uuid:5f3067df-f10b-45da-b98b-86ae4c7a310b |
 | Retrieved | 2026-12-05, by `scripts/fetch_bpi2017.py`; no sign-in needed |
 
 **Why a loan log in a partner CRM?** No public dataset records real partnership
@@ -19,6 +20,23 @@ stages, and end won (`A_Pending`: loan paid out), lost (`A_Denied`, `A_Cancelled
 or are still open. The project uses it only to check whether its pipeline metric
 code gives the right answer on real, messy timestamps. It is not partnership data,
 and no result from it is described as one.
+
+### What the terms allow, and how this repository follows them
+
+The 4TU General Terms of Use (version of August 2016, a two-page PDF linked from the
+licence page) say, in short:
+
+- Cite the source and name the rights-holder (the dataset creator) whenever the data is
+  used or distributed. This repository does so here, in the README and in
+  `data/extract/README.md`, which also asks anyone who passes the file on to keep the
+  acknowledgement.
+- Part or all of the dataset may be distributed to others with that acknowledgement.
+  The committed sample is a small part (651 of 31,509 cases).
+- Remixing, transforming or building on the data is allowed for non-commercial
+  purposes only. This is a non-commercial portfolio project. The MIT licence covers
+  the code only, not the sample data.
+- Publications that use the data should be reported to 4TU.ResearchData (article 3);
+  see docs/ROADMAP.md.
 
 ### What the fetch script does
 

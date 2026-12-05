@@ -1,3 +1,159 @@
 # partner-followup
 
-A CRM-lite for partnership outreach. Work in progress; see docs/DESIGN.md for the plan.
+A small CRM for partnership outreach, run as an API. It keeps partner records with
+tags, scores how well each partner fits using a written points rule, tracks each
+partner through the outreach pipeline, and lists who needs a follow-up today and why.
+It never sends email: the follow-up queue is a to-do list for a person.
+
+Status: foundation (v0.1.0). The pipeline metrics and the replay test on real data
+described below under Approach are planned, not built yet; see
+[docs/ROADMAP.md](docs/ROADMAP.md).
+
+![The /docs page after running GET /followups for 4 December 2026 on the invented demo data](docs/followups_docs.png)
+
+*Real capture of the running API (`python scripts/screenshot_docs.py`). The partners in it are invented.*
+
+## Problem
+
+A partnerships or startup operations associate usually tracks prospective partners in
+a shared spreadsheet. Three things go wrong:
+
+1. Follow-ups get missed, because nothing says "this one is due today".
+2. Nobody can explain why one partner ranks above another, because the ranking lives
+   in someone's head.
+3. The pipeline numbers mislead. A conversion rate or average time in stage taken from
+   today's snapshot ignores partners that are still open, so it is biased in a known
+   direction.
+
+## Approach
+
+- **Fit score with a written rule.** The points live in
+  [`fit_score.toml`](src/partner_followup/fit_score.toml). Every score comes with one
+  line per criterion (category, audience size, warm intro, partner programme, region,
+  tags), so the total can be checked by adding the lines. Best possible score: 100.
+- **Pipeline with rules.** Stages run identified, researched, contacted, responded,
+  meeting, proposal, won. A partner can be marked lost or parked from any open stage,
+  but only with a written reason. Skipping stages is refused. The history is
+  append-only: the database itself refuses to edit or delete a past stage move.
+- **Follow-up queue.** Each open stage has a waiting time in business days (for example
+  5 days after outreach with no reply). The queue lists every partner whose wait has
+  passed, the date it fell due, how many business days overdue it is, its fit score
+  breakdown and a one-line reason.
+- **CSV import.** Partners, stage history and contact log load from CSV files (the
+  format a Google Sheet exports). Bad rows are skipped with the row number and reason;
+  importing the same file twice changes nothing.
+- **Real data for the metric test (planned).** No public dataset holds real partnership
+  pipelines, so the metric code will be checked on the BPI Challenge 2017 loan
+  application log: real, anonymised, timestamped stage histories. The plan is to freeze
+  that log at past dates, compute naive and censoring-aware conversion and time in
+  stage, and compare both with what happened later. That log is loan applications,
+  not partnerships. The fetch script and a cached sample are in place now.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph inputs
+        CSV["partners.csv<br/>stages.csv<br/>contacts.csv"]
+        BPI["BPI 2017 log<br/>(4TU, real)"]
+    end
+    CSV --> IMP["importer<br/>row checks, rejections"]
+    IMP --> DB[("SQLite<br/>partners, tags, contacts,<br/>append-only stage_events")]
+    PIPE["pipeline<br/>allowed moves"] --> DB
+    RULE["fit_score.toml"] --> FIT["fit_score<br/>points + reasons"]
+    DB --> FU["followups<br/>business-day rules"]
+    FIT --> FU
+    FU --> API["FastAPI<br/>/partners /followups<br/>/docs page"]
+    FU --> CLI["CLI<br/>seed, followups, serve"]
+    PIPE --> API
+    BPI --> FETCH["scripts/fetch_bpi2017.py<br/>checksum, parse, sample"]
+    FETCH --> EXT["data/extract/<br/>bpi2017_sample.csv"]
+    EXT --> BPIMOD["bpi<br/>load, freeze at cutoff"]
+```
+
+| Module | One job |
+|---|---|
+| `db.py` | Schema; triggers make the stage history append-only |
+| `fit_score.py` | Read the rule file, score a partner, explain each point |
+| `pipeline.py` | Stages, allowed moves, required reasons, history |
+| `followups.py` | Business-day due dates and the follow-up queue |
+| `importer.py` | CSV checks, row-level rejections, safe re-import |
+| `bpi.py` | Parse the BPI 2017 log, load the extract, freeze it at a cutoff |
+| `api.py` | HTTP endpoints; the OpenAPI `/docs` page is the interface |
+| `cli.py` | `seed`, `followups`, `serve` |
+
+## Results
+
+These numbers were produced by the code in this repository on 2026-12-05.
+
+**Real data reconciliation** (`python scripts/fetch_bpi2017.py`, output saved in
+[`data/extract/bpi2017_manifest.json`](data/extract/bpi2017_manifest.json)):
+
+| | Count |
+|---|---|
+| Applications (cases) in the BPI 2017 log | 31,509 |
+| Application-status events parsed | 239,595 |
+| Cases in the committed sample (case number divisible by 50) | 651 |
+| Events in the committed sample | 4,990 |
+
+The 239,595 parsed events equal the sum of the ten `A_` activity counts in the log's
+own header, so the parser lost no application event.
+
+**Follow-up queue on the invented demo data, illustrative only**
+(`python -m partner_followup seed --db demo.db` then
+`python -m partner_followup followups --db demo.db --as-of 2026-12-04`):
+12 partners loaded with 0 rejected rows; 8 partners due or overdue on 2026-12-04.
+The most overdue is Kestrel Launch Lab: last outreach Wednesday 11 November, due five
+business days later on 18 November, 12 business days overdue.
+
+Not measured yet: the naive versus censoring-aware metric comparison on the BPI
+replay. It is the main planned result and will be reported here whether or not the
+adjusted estimate wins.
+
+## How to run
+
+Needs Python 3.11 or newer.
+
+```
+python -m pip install -e ".[test]"
+python -m pytest -q                                   # run the tests
+python -m partner_followup seed --db demo.db          # load the invented demo partners
+python -m partner_followup followups --db demo.db --as-of 2026-12-04
+python -m partner_followup serve --db demo.db         # then open http://127.0.0.1:8000/docs
+```
+
+Optional:
+
+```
+python scripts/fetch_bpi2017.py        # download the real BPI 2017 log (about 30 MB) and rebuild the extract
+pip install playwright && python scripts/screenshot_docs.py   # re-take the screenshot (uses Google Chrome)
+```
+
+## Limitations
+
+- Business days skip weekends only. Public holidays are not known, so a follow-up can
+  fall due on a holiday (for example 26 November 2026, US Thanksgiving, counts as a
+  working day in the demo).
+- Waiting times per stage are fixed in code (`followups.RULES`), not yet configurable.
+- The fit score weights are a judgement written down in a file, not learned from
+  outcomes. The value is that they are visible and can be argued with.
+- No users, logins or permissions: it is a single-user tool on a local database.
+- The BPI 2017 log is loan applications, not partnerships. It can show whether the
+  metric arithmetic handles open cases correctly; it cannot show how partnership
+  pipelines behave.
+- The demo partners are invented. No number from them says anything about real outreach.
+- The app does not send email and has no code path that could (a test checks this).
+
+## How this was built
+
+Built by Kishore Balaji with AI-assisted coding tools. He reviewed, ran and can
+explain the code. [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) walks through it in
+plain language.
+
+## Data and licence
+
+Data sources, licences and retrieval dates are in [docs/DATA.md](docs/DATA.md). The code
+is under the MIT licence; the data is not. The BPI Challenge 2017 log is by Boudewijn van
+Dongen (2017), 4TU.ResearchData, https://doi.org/10.4121/uuid:5f3067df-f10b-45da-b98b-86ae4c7a310b,
+used under the 4TU General Terms of Use (attribution, non-commercial use). Only a small
+subset is committed, for offline tests; the full file is downloaded by the fetch script.
