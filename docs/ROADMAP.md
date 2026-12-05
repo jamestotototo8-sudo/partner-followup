@@ -30,7 +30,8 @@ order, each with its own tests.
    `POST /partners/{id}/followup/done` and `/snooze`, `GET .../followup/history`)
 4. Filter partners by tag, stage and minimum fit score (done: `tag`, `stage`, `min_fit`,
    `owner` on `GET /partners`, `owner` and `min_fit` on `GET /followups`, tag endpoints)
-5. Google Sheets compatible CSV export with formula-injection protection
+5. Google Sheets compatible CSV export with formula-injection protection (done: `export`
+   command, `GET /export/{partners,stages,contacts}.csv`, quote added and removed again)
 6. Stronger duplicate detection on import
 7. Naive pipeline metrics as SQL views (conversion, time in stage, response rate)
 8. Censoring-aware metrics: matured cohorts and Kaplan-Meier

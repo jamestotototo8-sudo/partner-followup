@@ -155,6 +155,41 @@ name) is skipped and reported with its row number and the reason; the good rows 
 load. Partners are matched by their web domain, so importing the same file twice does
 not create duplicates.
 
+### Exporting back to a spreadsheet, safely
+
+The data can also go the other way: `python -m partner_followup export --db demo.db
+--folder sheet` (or `GET /export/partners.csv`, `/export/stages.csv`,
+`/export/contacts.csv` from the `/docs` page) writes the same three files, with the
+same columns the importer reads. So a team can export, share the files as a Google
+Sheet, edit them there and import them again.
+
+There is one trap in this. A spreadsheet treats any cell that starts with `=`, `+`,
+`-` or `@` as a formula. Contact summaries are free text, and partners' replies get
+pasted into them, so a summary such as `=HYPERLINK("http://bad.example","open")` would
+turn into a live link the moment a colleague opens the sheet. This is called formula
+injection (or CSV injection), and it has been used to trick people into clicking links
+or leaking data from other cells.
+
+The fix is the one spreadsheets themselves use: a single quote in front of a cell
+means "this is text, not a formula". The export puts a quote in front of every cell
+that starts with one of those characters (or with a tab or line-break character, which
+some programs skip before checking). The import takes exactly that quote off again, so
+nothing is lost on the way round:
+
+| Stored in the app | Written to the CSV | Read back by the import |
+|---|---|---|
+| `=HYPERLINK("http://bad.example","open")` | `'=HYPERLINK("http://bad.example","open")` | `=HYPERLINK("http://bad.example","open")` |
+| `+1 Founders Club` | `'+1 Founders Club` | `+1 Founders Club` |
+| `'90s Club` | `''90s Club` | `'90s Club` |
+| `intro through a mutual contact` | unchanged | unchanged |
+
+The `'90s Club` row is the subtle one: a value that already starts with a quote gets a
+second one, so the import can always remove exactly one and give back the original.
+
+Checked on the invented demo data: exporting the 12 partners, 46 stage moves and 25
+contacts, importing the files into an empty database and exporting again gives the
+same records and byte-for-byte the same files, with 0 rows rejected.
+
 ## 6. Adding a partner or a contact without a spreadsheet
 
 The same records can be added one at a time through the API, from the `/docs` page.
@@ -273,6 +308,10 @@ by hand, like the Kestrel examples above, and checks the code gets the same answ
 **Why AND and not OR for filters?** A segment is a narrowing: each condition you add
 should make the list shorter, never longer. With AND, adding a filter can only remove
 partners, which is what people expect.
+
+**Why not just delete the `=` from risky cells?** Because then the record would
+change on the way round: a summary that really said "+44 20..." would lose its plus
+sign. Quoting keeps the text exactly and only changes how a spreadsheet reads it.
 
 **Does it email partners?** No. There is a test that fails if any mail-sending code or
 library is ever added.

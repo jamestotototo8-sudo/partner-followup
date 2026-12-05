@@ -27,3 +27,8 @@ All notable changes to this project are listed here.
 - New `POST /partners/{id}/tags` and `DELETE /partners/{id}/tags/{tag}` add and remove
   tags and return the partner with its updated fit score.
 - The invented demo partners now have two owners, `kb` and `jr`, six each.
+- New `export` command and `GET /export/partners.csv`, `/export/stages.csv` and
+  `/export/contacts.csv` write the data in the importer's CSV format. Cells starting with
+  `=`, `+`, `-`, `@`, a tab or a carriage return get a leading single quote so a
+  spreadsheet shows them as text; the importer removes that quote again, so export then
+  import gives the same records.
