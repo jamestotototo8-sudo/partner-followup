@@ -1,0 +1,45 @@
+# Roadmap
+
+The first session built the foundation on `main`: schema, fit score, pipeline rules,
+follow-up queue, CSV import, the API and CLI, the BPI 2017 fetch script with a cached
+sample, tests and CI. Everything below is built one pull request per item, in this
+order, each with its own tests.
+
+## Standing rules (do not remove)
+
+- The README section **"How this was built"** must stay. It says plainly that the
+  project was built by Kishore Balaji with AI-assisted coding tools and that he
+  reviewed, ran and can explain the code. This disclosure is required by the account
+  owner. It belongs in the README only, never in commit messages.
+- Every number in the README or any doc must come from running this repository's code,
+  with the command that produced it.
+- The BPI 2017 log is loan applications. Never describe it as partnership data.
+- Demo partners are invented and must stay labelled as such. No employer's data,
+  partners or process appear anywhere.
+- The app never sends email; `tests/test_no_email.py` must keep passing.
+- The BPI data is used under the 4TU General Terms of Use (attribution, non-commercial).
+  If results are published outside GitHub, report the publication to 4TU.ResearchData
+  as article 3 of the terms asks.
+
+## Planned pull requests
+
+1. Configurable follow-up waits and a holiday calendar
+2. Typed API models and endpoints to add partners and log contacts
+3. Follow-up tasks: snooze and mark done, with history
+4. Filter partners by tag, stage and minimum fit score
+5. Google Sheets compatible CSV export with formula-injection protection
+6. Stronger duplicate detection on import
+7. Naive pipeline metrics as SQL views (conversion, time in stage, response rate)
+8. Censoring-aware metrics: matured cohorts and Kaplan-Meier
+9. Map BPI 2017 application statuses onto pipeline stages
+10. Replay benchmark: naive versus censoring-aware against later outcomes
+11. Run the replay on the full BPI 2017 log and report results
+12. Metrics endpoints and a weekly Excel export (openpyxl)
+13. Daily job: extract, load, transform, check, publish, with row reconciliation
+14. Scheduled GitHub Actions run of the daily job on the demo data
+15. Screenshots of the run summary and the replay table
+16. Architecture diagram covering metrics, replay and the daily job
+17. README CI badge and refreshed Results section
+18. CHANGELOG.md
+19. "What I learned" and "Next steps" in the README
+20. Release v1.0.0

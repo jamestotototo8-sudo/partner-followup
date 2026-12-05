@@ -1,0 +1,153 @@
+# How it works, in plain language
+
+This page explains the project without assuming any programming background. Every
+example uses the invented demo partners in `data/demo/`.
+
+## The job it does
+
+Picture the person at a startup who looks for partners: accelerators, university
+clubs, coworking spaces, newsletters. Usually they keep a spreadsheet. This tool
+keeps the same information, but adds three things a spreadsheet does not do by itself:
+
+1. It explains **why** a partner is a good fit, point by point.
+2. It enforces **rules for the pipeline**, so the history stays honest.
+3. Each morning it says **who to follow up with**, and why.
+
+It does not send any email. It only tells a person what to do.
+
+## 1. The fit score
+
+The fit score is a checklist with points. The points are written in one file,
+`src/partner_followup/fit_score.toml`, so anyone can read and change them without
+touching the code.
+
+| Criterion | Points |
+|---|---|
+| Category | accelerator 25, university club 20, coworking 15, developer community 15, media 10, anything else 0 |
+| Audience size | 5,000 or more: 20; 1,000 to 4,999: 12; 200 to 999: 5; under 200 or unknown: 0 |
+| Warm introduction available | 15 |
+| Runs a partner programme | 10 |
+| In a target region (Bay Area, New York, Boston) | 10 |
+| Tags | fintech 10, students 5, founders 5, b2b 5, at most 20 in total |
+
+The best possible score is 25 + 20 + 15 + 10 + 10 + 20 = 100.
+
+**Worked example: Kestrel Launch Lab** (invented)
+
+| Criterion | Fact | Points |
+|---|---|---|
+| Category | accelerator | 25 |
+| Audience | 700, which is in the 200 to 999 band | 5 |
+| Warm intro | yes | 15 |
+| Partner programme | no | 0 |
+| Region | Denver, not a target | 0 |
+| Tags | founders | 5 |
+| **Total** | | **50** |
+
+The app shows exactly these six lines with the total, so a manager who disagrees can
+point to the line they disagree with instead of arguing about a mystery number.
+
+Why not let a model learn the weights? With a few dozen partners there is not enough
+history to learn anything reliable, and a written rule can be explained in a meeting.
+
+## 2. The pipeline and its rules
+
+A partner moves through these stages, in order:
+
+`identified -> researched -> contacted -> responded -> meeting -> proposal -> won`
+
+From any open stage it can also go to **lost** (closed) or **parked** (paused for now).
+The rules:
+
+- You cannot skip a stage. Going from "identified" straight to "meeting" is refused,
+  because it usually means a step was not recorded.
+- Lost and parked need a written reason ("price above budget"), so later you can count
+  why deals were lost.
+- A parked partner can be reopened; won and lost are final.
+- Dates cannot go backwards.
+
+Every move is stored as a new line in the history. Old lines can never be edited or
+deleted: the database itself refuses. This matters for the metrics: if people could
+quietly rewrite dates, "average time in stage" would mean nothing.
+
+## 3. The follow-up queue
+
+Each stage has a waiting time, counted in business days (Monday to Friday):
+
+| Stage | Wait | What to do when it runs out |
+|---|---|---|
+| researched | 2 | send the first outreach |
+| contacted | 5 | no reply yet: send a follow-up |
+| responded | 2 | they replied: propose a meeting time |
+| meeting | 3 | send the recap and the proposal |
+| proposal | 5 | ask for a decision |
+| parked | 20 | look at it again |
+
+The clock starts at the last contact with the partner, or when the partner entered
+its current stage if that is later.
+
+**Worked example: Kestrel Launch Lab again.** Its last contact was a LinkedIn message
+on Wednesday 11 November 2026, and it is in "contacted". Five business days later is
+Wednesday 18 November, so that is the due date. On Friday 4 December the queue shows
+it as 12 business days overdue: 19, 20, 23, 24, 25, 26, 27 and 30 November, and
+1, 2, 3 and 4 December. The weekend days are not counted.
+
+One extra check: if a partner is still "contacted" but the last contact was a reply
+from them, the record is out of date. The queue flags it at once ("reply received,
+but stage is still contacted").
+
+The queue is sorted by how overdue an item is, then by fit score, so the most urgent,
+best-fitting partners come first.
+
+## 4. Importing from a spreadsheet
+
+Most people already have a sheet. The importer reads three CSV files (what Google
+Sheets or Excel export): partners, stage history, contact log. Each row is checked on
+its own. A bad row (a date written as 05/01/2026, an audience of "lots", a missing
+name) is skipped and reported with its row number and the reason; the good rows still
+load. Partners are matched by their web domain, so importing the same file twice does
+not create duplicates.
+
+## 5. The real data, and why it is loan applications
+
+The next part of the project (see the roadmap) is about pipeline numbers such as
+"what share of contacted partners end up won" and "how long does a partner sit in each
+stage". These are easy to get wrong in a specific way.
+
+Suppose you count, today, how many partners contacted last week have been won. Almost
+none, because most of them have not had time to decide. The partners still open are
+called **censored**: we know they have been in the pipeline at least this long, but not
+how it ends. A naive snapshot treats them as if the story were over, so it reports
+conversion that is too low and times in stage that are too short.
+
+Two standard fixes will be built and compared:
+
+- **Matured cohorts:** only count partners who entered long enough ago that nearly all
+  of them have finished.
+- **Kaplan-Meier:** a method from medical statistics that uses the open cases for as
+  long as they were observed instead of throwing them away.
+
+To check which estimate is closer to the truth, you need a pipeline whose ending you
+already know. No public dataset holds real partnership pipelines, so the project uses
+a real, public, anonymised log of 31,509 loan applications (BPI Challenge 2017). Each
+application moves through stages and ends paid out, denied or cancelled, like a deal.
+The plan is to pretend it is an earlier date, hide everything after that date,
+compute both estimates, then compare them with what really happened. This tests the
+arithmetic; it says nothing about how partnerships themselves behave, and the README
+says so.
+
+## Questions you might be asked
+
+**Why an API with no website?** The interactive `/docs` page lets anyone try every
+function from a browser, and any other tool (a sheet script, a dashboard) can call the
+same endpoints. Building a custom front end would add work without adding a skill
+the project is meant to show.
+
+**Why SQLite?** It is one file, needs no server, and is enough for thousands of
+partners. The stage history rules are enforced inside it with triggers.
+
+**How do you know the numbers are right?** Each test uses a small example worked out
+by hand, like the Kestrel examples above, and checks the code gets the same answer.
+
+**Does it email partners?** No. There is a test that fails if any mail-sending code or
+library is ever added.
