@@ -1,0 +1,38 @@
+# Partner fit score rule. Edit the numbers here, not in the code.
+# The best possible score is 100: 25 + 20 + 15 + 10 + 10 + 20.
+# Each section below becomes one line in the score breakdown.
+
+[category]
+# Points for the kind of organisation. Anything not listed gets `other`.
+accelerator = 25
+university_club = 20
+coworking = 15
+developer_community = 15
+media = 10
+other = 0
+
+[audience]
+# Bands are checked from the top; the first band whose minimum is met wins.
+# A partner with no audience size recorded gets 0 and the line says "unknown".
+bands = [
+    { min = 5000, points = 20 },
+    { min = 1000, points = 12 },
+    { min = 200, points = 5 },
+]
+
+[warm_intro]
+# Someone we know can introduce us.
+points = 15
+
+[partner_program]
+# The organisation already runs a formal partner or sponsor programme.
+points = 10
+
+[region]
+points = 10
+target = ["Bay Area", "New York", "Boston"]
+
+[tags]
+# Each matching tag adds its points; the total from tags is capped.
+cap = 20
+points = { fintech = 10, students = 5, founders = 5, b2b = 5 }
