@@ -16,7 +16,7 @@ def _partner(conn):
 def test_schema_creates_all_tables():
     conn = connect()
     names = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert {"partners", "partner_tags", "contacts", "stage_events"} <= names
+    assert {"partners", "partner_tags", "contacts", "stage_events", "followup_tasks"} <= names
 
 
 def test_connect_twice_on_same_file_keeps_data(tmp_path):
