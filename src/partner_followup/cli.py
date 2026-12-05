@@ -12,6 +12,7 @@ from .db import connect
 from .export import export_folder
 from .followups import load_config, queue
 from .importer import import_folder
+from . import censoring
 from .metrics import conversion, report, response, time_in_stage
 
 DEMO_FOLDER = Path(__file__).resolve().parents[2] / "data" / "demo"
@@ -64,11 +65,25 @@ def cmd_followups(args) -> int:
 
 def cmd_metrics(args) -> int:
     conn = connect(args.db)
+    as_of = date.fromisoformat(args.as_of) if args.as_of else censoring.latest_date(conn)
+    if args.window < 1:
+        print("--window must be at least 1 day", file=sys.stderr)
+        return 1
     if args.json:
-        print(json.dumps({"conversion": conversion(conn), "time_in_stage": time_in_stage(conn),
-                          "response_rate": response(conn)}, indent=2))
+        print(json.dumps({
+            "conversion": conversion(conn), "time_in_stage": time_in_stage(conn),
+            "response_rate": response(conn),
+            "censoring_aware": {
+                "as_of": None if as_of is None else as_of.isoformat(),
+                "window_days": args.window,
+                "matured_conversion": censoring.matured_conversion(conn, as_of, args.window),
+                "km_time_in_stage": censoring.km_time_in_stage(conn, as_of),
+            },
+        }, indent=2))
         return 0
     print(report(conn))
+    print()
+    print(censoring.report(conn, as_of, args.window))
     return 0
 
 
@@ -105,8 +120,13 @@ def main(argv: list[str] | None = None) -> int:
                     help="TOML file with waits and holidays (default: the shipped followups.toml)")
     fu.set_defaults(func=cmd_followups)
 
-    met = sub.add_parser("metrics", help="print naive stage conversion, time in stage and response rate")
+    met = sub.add_parser("metrics", help="print naive and censoring-aware stage conversion and time "
+                                         "in stage, and the response rate")
     met.add_argument("--db", default="demo.db")
+    met.add_argument("--as-of", help="YYYY-MM-DD for the censoring-aware figures "
+                                     "(default: the last date in the stage history)")
+    met.add_argument("--window", type=int, default=censoring.DEFAULT_WINDOW_DAYS,
+                     help="days a cohort needs to count as matured (default %(default)s)")
     met.add_argument("--json", action="store_true")
     met.set_defaults(func=cmd_metrics)
 

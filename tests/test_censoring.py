@@ -236,3 +236,43 @@ def test_empty_database_gives_no_estimates():
 def test_window_must_be_positive(conn):
     with pytest.raises(ValueError):
         matured_conversion(conn, APRIL_17, 0)
+
+
+def test_metrics_command_on_demo_data(tmp_path, capsys):
+    """Invented demo data, as of 2026-12-04, 30-day window, worked by hand.
+
+    Stays in contacted: Orbit 3, Northgate 3, Harborview 5, Pinecrest 7,
+    Tidepool 11, Lumen 28 (to lost) finished; Summit from 11-25 (9 days),
+    Quarry Street from 11-19 (15) and Kestrel from 11-04 (30) still open.
+    Naive median over the six finished: (5 + 7) / 2 = 6.
+    Kaplan-Meier: day 3, 9 at risk, 2 exits -> 7/9; day 5, 7 at risk -> 6/9;
+    day 7, 6 at risk -> 5/9; day 9 Summit censored; day 11, 4 at risk ->
+    5/9 * 3/4 = 5/12, below one half, so the median is 11 days.
+
+    Matured contacted -> responded: first contacted on or before 11-04:
+    Harborview, Northgate, Tidepool, Lumen, Orbit, Kestrel = 6. Responded
+    within 30 days: Harborview, Northgate, Tidepool, Orbit = 4 (Lumen lost,
+    Kestrel still open). 4 / 6, against the naive 5 / 9.
+    """
+    import json
+
+    from partner_followup.cli import main
+
+    db = str(tmp_path / "demo.db")
+    assert main(["seed", "--db", db]) == 0
+    capsys.readouterr()
+    assert main(["metrics", "--db", db, "--as-of", "2026-12-04", "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    aware = out["censoring_aware"]
+    assert (aware["as_of"], aware["window_days"]) == ("2026-12-04", 30)
+    km = next(r for r in aware["km_time_in_stage"] if r["stage"] == "contacted")
+    assert (km["finished"], km["censored"], km["km_median_days"]) == (6, 3, 11)
+    naive = next(r for r in out["time_in_stage"] if r["stage"] == "contacted")
+    assert naive["median_days"] == 6
+    step = next(r for r in aware["matured_conversion"] if r["from_stage"] == "contacted")
+    assert (step["entered"], step["matured"], step["converted_in_window"]) == (9, 6, 4)
+    assert main(["metrics", "--db", db, "--as-of", "2026-12-04"]) == 0
+    text = capsys.readouterr().out
+    assert "Kaplan-Meier time in stage as of 2026-12-04" in text
+    assert "not reached" in text  # Brightline, parked and never back yet
+    assert main(["metrics", "--db", db, "--window", "0"]) == 1
