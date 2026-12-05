@@ -27,3 +27,5 @@ jobs:
         run: |
           python -m partner_followup export --db demo.db --folder sheet
           python -m partner_followup seed --db again.db --folder sheet
+      - name: Print the naive pipeline metrics on the demo data
+        run: python -m partner_followup metrics --db demo.db

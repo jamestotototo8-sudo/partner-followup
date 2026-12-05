@@ -37,3 +37,9 @@ All notable changes to this project are listed here.
   instead of adding a second partner. Partners whose names match apart from case, spaces
   and punctuation but whose domains differ are kept separate and listed as possible
   duplicates in the import report and the `seed` output.
+- New `metrics` command prints naive pipeline metrics: stage-to-stage conversion,
+  median and mean calendar days in each stage, and the response rate (share of
+  partners written to who replied afterwards), with how many partners are still in
+  each stage. `--json` gives the same figures as JSON. They come from SQL views
+  (`stage_spells`, `stage_conversion`, `stage_time`, `response_rate`) created in every
+  database, so any SQLite tool can read them.

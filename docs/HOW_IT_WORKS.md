@@ -292,11 +292,60 @@ tags line from 5 (founders) to 15 (founders 5 + fintech 10), so its score goes f
 to 60. One caution: re-importing the partners spreadsheet resets each partner's tags to
 what the sheet says, so a tag added in the app should be added to the sheet too.
 
-## 8. The real data, and why it is loan applications
+## 8. Pipeline numbers, the naive way
 
-The next part of the project (see the roadmap) is about pipeline numbers such as
-"what share of contacted partners end up won" and "how long does a partner sit in each
-stage". These are easy to get wrong in a specific way.
+Managers ask three questions about a pipeline, and the app answers each with a
+database view (a saved query that is worked out afresh every time it is read):
+
+- **Conversion:** of the partners who reached a stage, what share reached the next
+  one? For example, of everyone we wrote to, how many replied and moved to
+  "responded"?
+- **Time in stage:** how many days does a partner usually spend in a stage before
+  moving on? "Usually" means the **median**: line the stays up from shortest to
+  longest and take the middle one (or, with an even number, the average of the two
+  middle ones). The median is used because one partner stuck for months would drag
+  an average up.
+- **Response rate:** of the partners we have written to, what share wrote back? This
+  one reads the contact log, not the stages: a reply only counts if it came on or
+  after our first message, because a partner who wrote to us first was not
+  responding to anything.
+
+To measure time in stage the app needs to know when each stay ended. The stage
+history only stores when a partner *entered* a stage, so for each entry it looks up
+that partner's next entry: the next entry's date is when the stay ended. A partner's
+latest entry has no next one yet, so that stay is still open.
+
+**Worked example, from the test with ten invented partners.** Eight of them reached
+"contacted". Six of those later reached "responded", one (P4) wrote back "no thanks"
+and was marked lost, and one (P5, emailed on 18 March) is still waiting. Conversion is 6 / 8 =
+75%. The seven finished stays in "contacted" lasted 3, 3, 7, 7, 9, 12 and 21 days;
+the middle one, the 4th of 7, is 7 days, so the median is 7. In "proposal" there are
+only two finished stays, 14 and 16 days, so the median is the average of the two:
+15 days. Eight partners were written to and seven wrote back afterwards, so the
+response rate is 7 / 8 = 87.5%. One of the eight, P5, had sent us a message before we
+ever wrote to them and nothing since, so it does not count as a reply.
+
+The test builds exactly this history and checks the app gets the same numbers.
+
+**Why "naive"?** These are computed the way most dashboards do: from today's snapshot.
+P5 counts against conversion even though it may still reply next week, and stays that
+have not ended yet are simply left out of time in stage. Both choices bend the numbers
+in a known direction: conversion comes out too low and times come out too short,
+because the long stays are exactly the ones still running. The app shows how many
+partners are still in each stage next to every number, so the reader can see how much
+is unfinished. The next part of the project builds corrected versions and measures how
+far off these naive ones are.
+
+On the invented demo data (`python -m partner_followup metrics --db demo.db`), 6 of
+the 9 partners written to replied (66.7%), but only 5 reached "responded": Summit
+Student Ventures replied on 1 December and nobody moved its stage. The two numbers
+disagreeing is a useful check that the records are up to date.
+
+## 9. The real data, and why it is loan applications
+
+The next part of the project (see the roadmap) is about correcting pipeline numbers
+such as "what share of contacted partners end up won" and "how long does a partner sit
+in each stage". These are easy to get wrong in a specific way.
 
 Suppose you count, today, how many partners contacted last week have been won. Almost
 none, because most of them have not had time to decide. The partners still open are
@@ -349,6 +398,15 @@ partners, which is what people expect.
 **Why not just delete the `=` from risky cells?** Because then the record would
 change on the way round: a summary that really said "+44 20..." would lose its plus
 sign. Quoting keeps the text exactly and only changes how a spreadsheet reads it.
+
+**Why are the metrics written in SQL and not Python?** A view lives in the database, so
+anyone with a database tool (or a BI dashboard) gets the same numbers as the app,
+without running any Python. The "next entry" lookup and the median use window
+functions, which compare each row with the rows around it in the same partner's or
+stage's history.
+
+**Why show the naive numbers at all if they are biased?** Because they are the numbers
+people already quote. A correction is only convincing next to the thing it corrects.
 
 **Does it email partners?** No. There is a test that fails if any mail-sending code or
 library is ever added.
