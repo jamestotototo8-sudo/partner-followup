@@ -3,7 +3,7 @@
 "Naive" means the snapshot way most dashboards do it: count what the
 database holds today and treat every partner still sitting in a stage as
 if its story were finished. These are the numbers people quote, and the
-censoring-aware versions planned next are compared against them.
+censoring-aware versions in censoring.py are compared against them.
 
 Views (created by db.connect on every database):
 
