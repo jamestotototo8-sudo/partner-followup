@@ -1,0 +1,26 @@
+domain,contacted_on,channel,direction,summary
+harborview-founders.example,2026-10-08,email,out,intro through a mutual contact
+harborview-founders.example,2026-10-13,email,in,interested; asked for a deck
+harborview-founders.example,2026-10-22,meeting,out,call with programme lead
+harborview-founders.example,2026-11-03,email,out,sent partnership proposal
+harborview-founders.example,2026-11-20,email,in,signed
+northgate-fintech-club.example,2026-10-12,email,out,first outreach
+northgate-fintech-club.example,2026-10-15,email,in,club president replied
+northgate-fintech-club.example,2026-11-04,meeting,out,met at campus office hours
+northgate-fintech-club.example,2026-11-18,email,out,sent workshop proposal
+lumen-cowork.example,2026-10-20,email,out,first outreach
+lumen-cowork.example,2026-10-27,email,out,follow-up 1
+lumen-cowork.example,2026-11-03,linkedin,out,follow-up 2
+lumen-cowork.example,2026-11-10,call,out,left voicemail
+quarry-street.example,2026-11-19,email,out,first outreach
+tidepool-media.example,2026-10-16,email,out,pitched a guest article
+tidepool-media.example,2026-10-27,email,in,editor replied
+tidepool-media.example,2026-11-24,meeting,out,editorial call
+summit-ventures.example,2026-11-25,email,out,first outreach
+summit-ventures.example,2026-12-01,email,in,asked for dates in spring
+orbit-b2b.example,2026-11-02,email,out,asked about newsletter sponsorship
+orbit-b2b.example,2026-11-05,email,in,sent rate card
+kestrel-launch.example,2026-11-04,email,out,first outreach
+kestrel-launch.example,2026-11-11,linkedin,out,follow-up 1
+pinecrest-angels.example,2026-11-23,event,out,met at a founder breakfast
+pinecrest-angels.example,2026-11-30,email,in,asked for a one-pager

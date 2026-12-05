@@ -1,0 +1,13 @@
+name,domain,category,region,audience_size,has_partner_program,warm_intro,owner,created_on,tags
+Harborview Founders Collective,harborview-founders.example,accelerator,Bay Area,6200,yes,yes,kb,2026-10-05,founders;fintech
+Northgate University Fintech Club,northgate-fintech-club.example,university_club,Boston,850,no,yes,kb,2026-10-05,students;fintech
+Lumen Coworking,lumen-cowork.example,coworking,Austin,1400,yes,no,kb,2026-10-07,founders
+Quarry Street Accelerator,quarry-street.example,accelerator,New York,3100,yes,no,kb,2026-10-08,fintech;b2b
+Brightline Dev Guild,brightline-devguild.example,developer_community,Seattle,5400,no,no,kb,2026-10-12,
+Tidepool Media,tidepool-media.example,media,New York,,no,yes,kb,2026-10-14,b2b
+Cedar and Pine Workspace,cedar-pine.example,coworking,Bay Area,240,no,no,kb,2026-10-19,students
+Summit Student Ventures,summit-ventures.example,university_club,Chicago,1200,yes,no,kb,2026-10-21,students;founders
+Orbit B2B Weekly,orbit-b2b.example,media,Boston,9000,yes,no,kb,2026-10-26,b2b;fintech
+Kestrel Launch Lab,kestrel-launch.example,accelerator,Denver,700,no,yes,kb,2026-11-02,founders
+Riverbend Makers Hub,riverbend-makers.example,other,Bay Area,150,no,no,kb,2026-11-09,
+Pinecrest Angel Circle,pinecrest-angels.example,other,New York,400,yes,yes,kb,2026-11-16,fintech;founders
