@@ -431,7 +431,7 @@ To check which estimate is closer to the truth, you need a pipeline whose ending
 already know. No public dataset holds real partnership pipelines, so the project uses
 a real, public, anonymised log of 31,509 loan applications (BPI Challenge 2017). Each
 application moves through stages and ends paid out, denied or cancelled, like a deal.
-The plan is to pretend it is an earlier date, hide everything after that date,
+Section 11 pretends it is an earlier date, hide everything after that date,
 compute both estimates, then compare them with what really happened. This tests the
 arithmetic; it says nothing about how partnerships themselves behave, and the README
 says so.
@@ -484,6 +484,48 @@ conversion window shorter than a month cannot see most of the losses.
 
 Once mapped, the loan cases go through exactly the same metric code as the partners;
 `python -m partner_followup bpi-stages` prints the result.
+
+## 11. The replay: which estimate was closer?
+
+The idea is a time machine. Take the loan log, pretend today is 31 March 2016, and hide
+every event after that day. Now compute the pipeline numbers exactly as the app would
+have on 31 March: the naive ones and the corrected ones. Then uncover the rest of the
+log and see what those same applications actually did. Whichever estimate was nearer
+to what happened was the better forecast. Do this at the end of every month of 2016
+and count.
+
+Three details make the comparison fair:
+
+1. **Only what was visible.** The hidden events are not just ignored at the end; the
+   log is cut first and the stage mapping is rebuilt from what is left. A test turns
+   every event after the cutoff into a nonsense status that would crash the mapping if
+   it were read, and checks that the estimates come out the same.
+2. **The same applications.** For conversion, the "later" number is: of the
+   applications that had reached `offer_sent` by 31 March, the share that ever reached
+   `validating` in the whole log. For time in stage, it is the median final length of
+   the stays that had started by 31 March.
+3. **Errors in plain units.** Conversion errors are in percentage points (estimate
+   60%, later 70%: error 10 points); time errors in days.
+
+**Worked example (from the test, six invented applications, cutoff 31 January, 10-day
+window).** Four applications had an offer sent by 31 January (call them A, B, C and F).
+Two of them, A and F, had reached `validating` by then, so the naive conversion is
+2 of 4 = 50%. The matured version only counts offers sent at least 10 days before the
+cutoff (A, B, F) and asks who reached validating within 10 days: only F, so 1 of 3 =
+33%. Uncovering February shows C reached validating on 20 February, so the later
+answer is 3 of 4 = 75%. Naive is 25 points off, matured 42 points off: here the naive
+number was closer, because A took 15 days, longer than the window. The same six
+applications give the opposite result for time in `offer_sent`: naive 9.5 days
+(from the two finished stays), Kaplan-Meier 15, later 20.5, so the corrected number
+was closer.
+
+**On the 651 real applications in the sample** (`python scripts/replay.py`), matured
+conversion was closer at 11 of the 12 month-end cutoffs and naive at none (on 31
+January nothing had been in a stage for 30 days, so there was nothing to compare).
+Kaplan-Meier time in stage was closer at 7, naive at 2, and 3 were ties. Step by step
+it is not one-sided: for `validating -> won` naive was closer at 5 of 11 cutoffs. The
+full tables are in `results/replay_sample.md`. The result is reported however it
+comes out; a correction that loses is still worth knowing about.
 
 ## Questions you might be asked
 
@@ -539,6 +581,11 @@ counts as which stage, and that decision changes the numbers: if "Incomplete" we
 own stage, cases would bounce back and forth and conversion would be meaningless. The
 decision is written down with its reasons so it can be challenged, the same as the fit
 score.
+
+**Why count cutoffs instead of one overall error?** Because the question a manager
+asks is "on a typical month, which number should I trust?". Counting months where one
+estimate was closer answers that directly, and the per-cutoff errors are in the table
+for anyone who wants the size of the gap too.
 
 **Does it email partners?** No. There is a test that fails if any mail-sending code or
 library is ever added.

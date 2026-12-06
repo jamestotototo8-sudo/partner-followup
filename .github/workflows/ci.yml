@@ -31,3 +31,7 @@ jobs:
         run: python -m partner_followup metrics --db demo.db --as-of 2026-12-04
       - name: Map the committed BPI 2017 sample onto pipeline stages and print the same metrics
         run: python -m partner_followup bpi-stages
+      - name: Replay the BPI sample at past cutoffs and check the committed results are unchanged
+        run: |
+          python scripts/replay.py
+          git diff --exit-code results/

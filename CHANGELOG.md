@@ -55,3 +55,9 @@ All notable changes to this project are listed here.
   the same naive and censoring-aware metrics on them. It reads the committed sample by
   default, or the full log with `--events`; `--as-of`, `--window` and `--json` work as in
   `metrics`. The mapping and its reasons are in docs/DATA.md.
+- New `scripts/replay.py` freezes the mapped BPI 2017 log at the end of each month of 2016,
+  computes naive and censoring-aware conversion and median time in stage from what was
+  visible that day, and scores both against what the full log later showed. Absolute
+  errors per cutoff go to `results/replay_sample.json` and `results/replay_sample.md`,
+  with the number of cutoffs where each estimate was closer. `--events`, `--window`,
+  `--cutoffs`, `--out` and `--name` change the input, window, dates and output files.
