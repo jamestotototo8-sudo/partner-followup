@@ -7,9 +7,9 @@ It never sends email: the follow-up queue is a to-do list for a person.
 
 Status: foundation (v0.1.0). The naive pipeline metrics and their censoring-aware
 versions (matured cohorts and Kaplan-Meier) are built, and the real BPI 2017 log is
-mapped onto pipeline stages so the same metric code runs on it; the replay test
-described below under Approach is planned, not built yet; see
-[docs/ROADMAP.md](docs/ROADMAP.md).
+mapped onto pipeline stages so the same metric code runs on it. The replay benchmark
+that scores both versions against later outcomes runs on the committed 651-application
+sample; the full-log run is next; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ![The /docs page after running GET /followups for 4 December 2026 on the invented demo data](docs/followups_docs.png)
 
@@ -111,8 +111,18 @@ a shared spreadsheet. Three things go wrong:
   forward. The table and the reason for each line are in
   [docs/DATA.md](docs/DATA.md). The metric views and `censoring.py` take the stage
   line as a parameter, so the mapped log goes through the same code as the partners
-  (`python -m partner_followup bpi-stages`). Still planned: freezing the log at past
-  dates and comparing naive and censoring-aware estimates with what happened later.
+  (`python -m partner_followup bpi-stages`).
+- **Replay benchmark.** `scripts/replay.py` pretends it is the last day of each month
+  of 2016. It hides every event after that day, maps what is left onto stages from
+  scratch, and computes naive and censoring-aware conversion and median time in stage
+  with the same code as above. Each estimate is then scored against the full log for
+  the same applications: for conversion, the share of those that had entered the first
+  stage by the cutoff that ever entered the next one; for time in stage, the median
+  final length of the stays that had begun by the cutoff. The absolute errors (in
+  percentage points and days) go to `results/replay_sample.json` and
+  `results/replay_sample.md`, with how many cutoffs each estimate was closer at. A test
+  rewrites every event after a cutoff into a status with no stage, which would stop the
+  mapping with an error if it were read, and checks the estimates do not change.
 
 ## Architecture
 
@@ -146,6 +156,9 @@ flowchart LR
     EXT --> BPIMOD["bpi<br/>load, freeze at cutoff"]
     BPIMOD --> MAP["bpi_stages<br/>statuses to stages,<br/>won / lost / open"]
     MAP -->|same stage line shape| MET
+    EXT --> REP["replay<br/>freeze at cutoffs,<br/>score against full log"]
+    REP --> MAP
+    REP --> RES["results/<br/>replay_sample.json, .md"]
 ```
 
 | Module | One job |
@@ -162,6 +175,7 @@ flowchart LR
 | `censoring.py` | Matured-cohort conversion and Kaplan-Meier time in stage as of a date, in plain Python |
 | `bpi.py` | Parse the BPI 2017 log, load the extract, freeze it at a cutoff |
 | `bpi_stages.py` | Map BPI application statuses onto ordered stages ending won, lost or open, and load them for the metric code |
+| `replay.py` | Freeze the log at each cutoff, compute naive and censoring-aware estimates from what is left, score them against the full log |
 | `api.py` | HTTP endpoints with typed request and response models; the OpenAPI `/docs` page is the interface |
 | `cli.py` | `seed`, `export`, `followups`, `metrics`, `bpi-stages`, `serve` |
 
@@ -287,9 +301,30 @@ log. 7,124 of the 9,307 applications cancelled straight from `offer_sent` were c
 exactly 31 days after the offer, which looks like an automatic timeout. These are
 descriptions of the mapped log, not yet the replay comparison.
 
-Not measured yet: the naive versus censoring-aware metric comparison on the BPI
-replay. It is the main planned result and will be reported here whether or not the
-adjusted estimate wins.
+**Replay: naive against censoring-aware on the BPI 2017 sample** (`python
+scripts/replay.py`, full tables in [results/replay_sample.md](results/replay_sample.md);
+the method is checked on a six-application log worked by hand in
+`tests/test_replay.py`). 651 loan applications, not partnerships, frozen at the end of
+each month of 2016, 30-day matured window. At each cutoff the errors are averaged over
+the steps (or stages) where both estimates exist, and the smaller average is closer:
+
+| | Cutoffs | Adjusted closer | Naive closer | Tie | Not compared |
+|---|---|---|---|---|---|
+| Conversion: matured cohort against naive | 12 | 11 | 0 | 0 | 1 |
+| Median time in stage: Kaplan-Meier against naive | 12 | 7 | 2 | 3 | 0 |
+
+On 31 January no application had been in a stage for 30 days, so there is no matured
+figure. The naive conversion error falls from 7.05 points on 29 February to 0.98 on
+31 December, as more of the visible applications have finished; the matured error
+goes from 2.66 to 0.96. Step by step the picture is mixed: matured conversion was
+closer for `offer_sent -> validating` at all 11 compared cutoffs, but for
+`validating -> won` only at 6, with naive closer at 5 (on 31 December naive was off by
+0.7 points and matured by 2.9). Time in stage differs little, because the later medians
+are 0 to 14 days: on `offer_sent` Kaplan-Meier was closer at 5 cutoffs and naive at 2
+(each time by one day), and the rest were ties. The largest gap is at the first
+cutoff: the naive median in `validating` was 2 days, Kaplan-Meier 8, and the later
+median 7. This is 651 applications; the same run on all 31,509 is the next roadmap
+item.
 
 ## How to run
 
@@ -303,6 +338,7 @@ python -m partner_followup followups --db demo.db --as-of 2026-12-04
 python -m partner_followup export --db demo.db --folder sheet   # partners.csv, stages.csv, contacts.csv
 python -m partner_followup metrics --db demo.db --as-of 2026-12-04   # naive and censoring-aware metrics (--window, --json)
 python -m partner_followup bpi-stages                 # BPI 2017 sample mapped onto stages, same metrics
+python scripts/replay.py                              # replay benchmark on the sample, writes results/
 python -m partner_followup serve --db demo.db         # then open http://127.0.0.1:8000/docs
 ```
 
@@ -389,6 +425,13 @@ pip install playwright && python scripts/screenshot_docs.py   # re-take the scre
   workflow events and the time of day, so a stage entered and left on the same day
   lasts 0 days, and the payout after `A_Pending` is not in the log, so "won" means
   approved for payout.
+- The replay's "later" value for conversion is the share that ever moved on, while the
+  matured figure counts only moves within the window, so a step whose moves often take
+  longer than the window is scored against a target the matured figure cannot see. The
+  window stays at 30 days; on BPI, most offer cancellations come at 31 days.
+- In the replay, stays still open when the log ends are counted as censored in the later
+  value (Kaplan-Meier on the full log). On the sample this affects one stay
+  (`offer_sent`, 31 December cutoff).
 - The demo partners are invented. No number from them says anything about real outreach.
 - The app does not send email and has no code path that could (a test checks this).
 

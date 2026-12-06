@@ -40,7 +40,8 @@ order, each with its own tests.
    `--as-of` and `--window` on the `metrics` command)
 9. Map BPI 2017 application statuses onto pipeline stages (done: `bpi_stages.py`, the
    `bpi-stages` command, mapping and reasoning in docs/DATA.md)
-10. Replay benchmark: naive versus censoring-aware against later outcomes
+10. Replay benchmark: naive versus censoring-aware against later outcomes (done: `replay.py`,
+    `scripts/replay.py`, results for the sample in `results/replay_sample.md`)
 11. Run the replay on the full BPI 2017 log and report results
 12. Metrics endpoints and a weekly Excel export (openpyxl)
 13. Daily job: extract, load, transform, check, publish, with row reconciliation
