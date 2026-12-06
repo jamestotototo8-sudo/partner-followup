@@ -9,7 +9,8 @@ Status: foundation (v0.1.0). The naive pipeline metrics and their censoring-awar
 versions (matured cohorts and Kaplan-Meier) are built, and the real BPI 2017 log is
 mapped onto pipeline stages so the same metric code runs on it. The replay benchmark
 that scores both versions against later outcomes has been run on the committed
-651-application sample and on all 31,509 applications (results below); see
+651-application sample and on all 31,509 applications (results below). Both versions
+are served side by side by `GET /metrics` and written to a weekly Excel workbook; see
 [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
 ![The /docs page after running GET /followups for 4 December 2026 on the invented demo data](docs/followups_docs.png)
@@ -102,6 +103,18 @@ a shared spreadsheet. Three things go wrong:
   or below (the midpoint to the next exit if it lands exactly on one half, so with
   nothing open it equals the ordinary median). Survival is kept as exact fractions,
   and the table behind each median is in the `--json` output.
+- **Both versions side by side, and a weekly Excel workbook.** `GET /metrics` returns
+  each conversion step and each stage's time with the naive figure and the
+  censoring-aware one next to each other, as of a date (`as_of`, default the last date
+  in the stage history) and a matured window (`window`, default 30 days). Managers read
+  spreadsheets, so the `weekly` command and `GET /export/weekly.xlsx` write the same
+  numbers into an Excel file built with openpyxl: a `Follow-ups` sheet (the queue for
+  the report date, with owner, due date, business days overdue, last contact and the
+  reason, dates stored as real dates) and a `Pipeline metrics` sheet (the side-by-side
+  tables and the response rate, conversion stored as fractions shown as percentages).
+  Text cells are always stored as text, so a partner name starting with `=` cannot run
+  as a formula. When every partner's domain ends in `.example`, as in the invented demo
+  data, the second row of each sheet says the figures are illustrative only.
 - **Real data for the metric test.** No public dataset holds real partnership
   pipelines, so the metric code will be checked on the BPI Challenge 2017 loan
   application log: real, anonymised, timestamped stage histories. That log is loan
@@ -143,11 +156,18 @@ flowchart LR
     FIT --> FU
     FU --> API["FastAPI<br/>/partners /followups<br/>/docs page"]
     API -->|add partner, log contact| IMP
-    FU --> CLI["CLI<br/>seed, export, followups,<br/>metrics, serve"]
+    FU --> CLI["CLI<br/>seed, export, followups,<br/>metrics, weekly, serve"]
     DB --> MET["metric views<br/>stage_spells, stage_conversion,<br/>stage_time, response_rate"]
     MET --> CLI
     MET --> CEN["censoring<br/>matured cohorts,<br/>Kaplan-Meier"]
     CEN --> CLI
+    MET --> CMP["compare<br/>naive and censoring-aware<br/>side by side"]
+    CEN --> CMP
+    CMP --> API
+    CMP --> WB["workbook (openpyxl)<br/>Follow-ups and<br/>Pipeline metrics sheets"]
+    FU --> WB
+    WB --> API
+    WB --> CLI
     DB --> EXP["export<br/>import-format CSV,<br/>formula cells quoted"]
     EXP -->|edit in a sheet, import again| CSV
     PIPE --> API
@@ -177,11 +197,13 @@ flowchart LR
 | `export.py` | Write the import-format CSVs, quoting cells a spreadsheet would run as formulas |
 | `metrics.py` | The naive conversion, time in stage and response rate SQL views, and a text report of them |
 | `censoring.py` | Matured-cohort conversion and Kaplan-Meier time in stage as of a date, in plain Python |
+| `compare.py` | Join the naive and censoring-aware figures into one row per step and per stage, for `GET /metrics` and the workbook |
+| `workbook.py` | Build the weekly Excel workbook with openpyxl: follow-up queue and pipeline metrics sheets |
 | `bpi.py` | Parse the BPI 2017 log, load the extract, freeze it at a cutoff |
 | `bpi_stages.py` | Map BPI application statuses onto ordered stages ending won, lost or open, and load them for the metric code |
 | `replay.py` | Freeze the log at each cutoff, compute naive and censoring-aware estimates from what is left, score them against the full log |
 | `api.py` | HTTP endpoints with typed request and response models; the OpenAPI `/docs` page is the interface |
-| `cli.py` | `seed`, `export`, `followups`, `metrics`, `bpi-stages`, `serve` |
+| `cli.py` | `seed`, `export`, `followups`, `metrics`, `weekly`, `bpi-stages`, `serve` |
 
 ## Results
 
@@ -272,6 +294,19 @@ finished stays, while three partners have been waiting 9, 15 and 30 days; counti
 them as "at least that long" puts the median at 11 days. The later steps rest on one
 to three matured partners, so their 100% says little. On 12 partners none of this is
 evidence about which estimate is better; that is what the BPI replay below is for.
+
+**Weekly workbook on the same demo data, illustrative only**
+(`python -m partner_followup weekly --db demo.db --as-of 2026-12-04`, which printed
+`weekly-2026-12-04.xlsx: sheets Follow-ups, Pipeline metrics; 8 follow-ups due on
+2026-12-04`; opened and checked cell by cell in `tests/test_workbook.py`): the
+`Follow-ups` sheet has the 8 queue items above, first Kestrel Launch Lab (owner `kb`,
+due 18 November, 11 business days overdue, last contact 11 November, 23 days earlier)
+and last Cedar and Pine Workspace (owner `jr`, due 2 December, 2 overdue, no contact
+yet). The `Pipeline metrics` sheet holds the two tables above in one: for contacted to
+responded, entered 9, moved on 5, still in stage 3, naive 55.6%, matured 6, moved on
+within 30 days 4, censoring-aware 66.7%; for time in contacted, naive median 6 and mean
+9.5 over 6 finished stays, Kaplan-Meier median 11 over all 9 stays, 3 of them censored.
+`GET /metrics?as_of=2026-12-04` returns the same figures as JSON (`tests/test_api_metrics.py`).
 
 On the ten-partner test history frozen on its last date (17 April), the Kaplan-Meier
 medians are identified 6, researched 6.5, contacted 8, responded 8.5, meeting 11.5,
@@ -392,6 +427,7 @@ python -m partner_followup seed --db demo.db          # load the invented demo p
 python -m partner_followup followups --db demo.db --as-of 2026-12-04
 python -m partner_followup export --db demo.db --folder sheet   # partners.csv, stages.csv, contacts.csv
 python -m partner_followup metrics --db demo.db --as-of 2026-12-04   # naive and censoring-aware metrics (--window, --json)
+python -m partner_followup weekly --db demo.db --as-of 2026-12-04    # weekly-2026-12-04.xlsx: follow-ups and metrics sheets
 python -m partner_followup bpi-stages                 # BPI 2017 sample mapped onto stages, same metrics
 python scripts/replay.py                              # replay benchmark on the sample, writes results/
 python scripts/fetch_bpi2017.py                       # download the full log (about 30 MB) and extract it
@@ -411,6 +447,8 @@ Endpoints (all try-able from the `/docs` page):
 | `POST /partners/{id}/contacts` | Log a call, email, meeting, LinkedIn message or event (201; 404 if no such partner) |
 | `POST /partners/{id}/stage` | Move a partner to its next stage (409 if the move breaks a pipeline rule) |
 | `GET /followups?as_of=YYYY-MM-DD&owner=&min_fit=` | The follow-up queue for that day, optionally one owner's or above a fit score |
+| `GET /metrics?as_of=YYYY-MM-DD&window=30` | Conversion and time in stage, naive and censoring-aware side by side, and the response rate |
+| `GET /export/weekly.xlsx?as_of=YYYY-MM-DD&window=30` | Download the weekly Excel workbook: `Follow-ups` and `Pipeline metrics` sheets |
 | `GET /export/partners.csv`, `/export/stages.csv`, `/export/contacts.csv` | Download one table in the import format, formula-like cells quoted |
 | `POST /partners/{id}/followup/done` | Mark that day's follow-up done (409 if the partner is not in the queue that day) |
 | `POST /partners/{id}/followup/snooze` | Snooze it to a later date with a note (422 without a later date or a note) |
@@ -420,7 +458,7 @@ A partner added through the API has no stage yet; record `identified` with
 `POST /partners/{id}/stage` to put it in the pipeline.
 
 To use your own cadence or holidays, copy `src/partner_followup/followups.toml`, edit
-it, and pass `--followups-config path/to/file.toml` to `followups` or `serve`.
+it, and pass `--followups-config path/to/file.toml` to `followups`, `weekly` or `serve`.
 
 Optional:
 
@@ -454,6 +492,9 @@ pip install playwright && python scripts/screenshot_docs.py   # re-take the scre
   `www.acme.example`. Re-importing the sheet then adds `acme.example` as a new partner,
   and the import report lists the pair as a possible duplicate.
 - Follow-up done and snooze actions are not exported; they live only in the database.
+- The weekly workbook is a snapshot written by openpyxl with plain values, not formulas
+  or charts; editing it changes nothing in the database, and it is not read back in.
+  Making it every week is up to a person or a scheduler; the app does not send it.
 - The censoring-aware figures need a choice of window. A longer window counts fewer,
   older partners; a shorter one misses conversions that take longer than the window.
   30 days is a default, not a finding.

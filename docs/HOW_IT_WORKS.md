@@ -545,6 +545,37 @@ window, and the twelve cutoffs are not twelve independent trials, because each o
 contains all the applications of the ones before. The result is reported however it
 comes out; a correction that loses is still worth knowing about.
 
+## 12. The weekly spreadsheet
+
+Managers do not open an API page; they open a spreadsheet. So once a week (on a
+Monday, say) the app can write one Excel file with two tabs:
+
+- **Follow-ups**: the follow-up queue for the report date, most overdue first. Each row
+  is one partner: who owns it, its stage and fit score, the day it was due, how many
+  business days late it is, the last contact and the written reason. The dates are
+  real dates, so the tab can be sorted or filtered by due date like any sheet.
+- **Pipeline metrics**: the same numbers as `GET /metrics`, with the naive figure and
+  the corrected one in neighbouring columns. On the demo data, the contacted row reads:
+  9 partners entered, 5 moved on, 3 still there, naive 55.6%; 6 had been in the stage
+  at least 30 days, 4 of them moved on within 30 days, corrected 66.7%. A manager sees
+  in one line that the snapshot number is held down by three partners who simply have
+  not had time yet.
+
+Run it with `python -m partner_followup weekly --db demo.db --as-of 2026-12-04` or
+download it from `GET /export/weekly.xlsx` on the `/docs` page.
+
+Two safety details. First, a spreadsheet treats text starting with `=` as a formula,
+and so does the library that writes the file; every text cell is marked as text, so a
+partner name like `=HYPERLINK(...)` shows as typed and never runs. Second, the demo
+partners are invented: when every partner's web address ends in `.example`, the second
+row of each tab says the figures are illustrative only, so a screenshot of the file
+cannot be mistaken for real results.
+
+The tests open the generated file and check the tab names, the header rows, and a few
+cells worked out by hand, for example Kestrel Launch Lab in the first row: last contact
+Wednesday 11 November, five business days later is 18 November, and 11 business days
+late on 4 December because Thanksgiving is skipped.
+
 ## Questions you might be asked
 
 **What are the codes 404, 409 and 422?** Standard web answers: 404 means the thing
@@ -604,6 +635,11 @@ score.
 asks is "on a typical month, which number should I trust?". Counting months where one
 estimate was closer answers that directly, and the per-cutoff errors are in the table
 for anyone who wants the size of the gap too.
+
+**Why write values into the spreadsheet and not formulas?** The numbers are worked out
+once, by the tested code, so the sheet and the API always agree. Formulas copied into a
+sheet can be edited or broken by accident, and then two versions of "conversion" would
+be in circulation, which is the problem this project is meant to fix.
 
 **Does it email partners?** No. There is a test that fails if any mail-sending code or
 library is ever added.
