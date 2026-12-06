@@ -416,6 +416,9 @@ truth. That is what the replay on real data (next section) is for.
 naive and the corrected tables; add `--window 14` for a different window and `--json`
 to see the full survival table behind each median.
 
+[WORKED_EXAMPLE.md](WORKED_EXAMPLE.md) takes the "contacted" stage on the demo data and
+works all four of its numbers out by hand, stay by stay, so you can check them with a pen.
+
 ## 10. The real data, and why it is loan applications
 
 Sections 9 and 11 are about correcting pipeline numbers such as "what share of

@@ -474,6 +474,11 @@ them as "at least that long" puts the median at 11 days. The later steps rest on
 to three matured partners, so their 100% says little. On 12 partners none of this is
 evidence about which estimate is better; that is what the BPI replay below is for.
 
+[docs/WORKED_EXAMPLE.md](docs/WORKED_EXAMPLE.md) works out the contacted rows of both
+tables by hand: the nine stays with their dates, the naive numbers, the six-partner
+matured cohort and the Kaplan-Meier table day by day, so a reader can check 55.6%,
+66.7%, 6 days and 11 days with a pen.
+
 ### Weekly workbook
 
 Data set: invented demo, illustrative only. Command:
@@ -893,7 +898,8 @@ These are not built. Each says what the code does today and what would change.
 
 Built by Kishore Balaji with AI-assisted coding tools. He reviewed, ran and can
 explain the code. [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) walks through it in
-plain language.
+plain language. [docs/WORKED_EXAMPLE.md](docs/WORKED_EXAMPLE.md) is one stage
+of the method worked out by hand.
 
 ## Data and licence
 
