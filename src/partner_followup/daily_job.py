@@ -276,8 +276,8 @@ def _table(header: list[str], rows: list[list]) -> list[str]:
 
 def digest(as_of: date, checks: list[FileCheck], items: list[FollowUp], m: dict,
            owners: dict[int, str | None], invented: bool) -> str:
-    """The markdown summary of one run, for people to read (and, later, for the
-    GitHub Actions run summary)."""
+    """The markdown summary of one run, for people to read; the scheduled
+    workflow (.github/workflows/daily.yml) shows it as the Actions run summary."""
     out = [f"# Partner follow-up digest for {as_of.isoformat()}", ""]
     if invented:
         out += ["Invented demo data: every figure in this digest is illustrative only.", ""]
@@ -349,6 +349,17 @@ def failed_report(as_of: date, checks: list[FileCheck]) -> str:
     out += ["", "Failed checks:", ""]
     out += [f"- {f}" for c in checks for f in c.failures()]
     return "\n".join(out) + "\n"
+
+
+def append_summary(result: RunResult, path: str | Path) -> None:
+    """Append the run's digest, or its failure report if nothing was published,
+    to a markdown file. In GitHub Actions the file is $GITHUB_STEP_SUMMARY,
+    which the run page shows as its summary; appending keeps anything an
+    earlier step wrote there."""
+    source = result.published / DIGEST if result.ok else result.failed_report
+    text = source.read_text(encoding="utf-8")
+    with open(path, "a", encoding="utf-8", newline="") as f:
+        f.write(text)
 
 
 # ---- the run ---------------------------------------------------------------
