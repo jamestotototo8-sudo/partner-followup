@@ -524,7 +524,25 @@ conversion was closer at 11 of the 12 month-end cutoffs and naive at none (on 31
 January nothing had been in a stage for 30 days, so there was nothing to compare).
 Kaplan-Meier time in stage was closer at 7, naive at 2, and 3 were ties. Step by step
 it is not one-sided: for `validating -> won` naive was closer at 5 of 11 cutoffs. The
-full tables are in `results/replay_sample.md`. The result is reported however it
+full tables are in `results/replay_sample.md`.
+
+**On all 31,509 applications** (`python scripts/fetch_bpi2017.py`, then `python
+scripts/replay.py --events data/raw/bpi2017_application_events.csv --name replay_full`),
+matured conversion was closer at all 12 cutoffs and Kaplan-Meier time in stage at 9,
+with 3 ties and naive closer at none. The clearest case is the first cutoff, 31 January
+2016: of the 2,026 applications that had an offer sent by then, 45.2% had reached
+`validating`, but by the end of the log 69.7% did. The naive number was 24.5 points low
+because it counted offers sent a few days earlier as failures. The naive error shrinks
+to 0.67 points by 31 December, once most visible applications have finished; that is the
+whole point of the correction: it matters most when the pipeline is young. Even here,
+for `validating -> won` naive was closer at 3 of the 11 compared cutoffs. Tables are in
+`results/replay_full.md`.
+
+How to say what it means in an interview: on this loan log the corrected numbers were
+as good or better at every month end, and the naive ones were most wrong early on. It
+does not prove the same for a partnership pipeline, it does not say 30 days is the right
+window, and the twelve cutoffs are not twelve independent trials, because each one
+contains all the applications of the ones before. The result is reported however it
 comes out; a correction that loses is still worth knowing about.
 
 ## Questions you might be asked
