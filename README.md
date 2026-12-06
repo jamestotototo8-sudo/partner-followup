@@ -18,7 +18,8 @@ are served side by side by `GET /metrics` and written to a weekly Excel workbook
 daily job loads the CSVs into a fresh database, reconciles row counts and publishes a
 digest only when they add up. A scheduled GitHub Actions workflow runs that job on the
 demo data every day and shows the digest as the run summary; see
-[docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
+[docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and
+[CHANGELOG.md](CHANGELOG.md) for what each pull request added.
 
 ![The /docs page after running GET /followups for 4 December 2026 on the invented demo data](docs/followups_docs.png)
 

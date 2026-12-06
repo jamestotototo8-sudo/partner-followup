@@ -56,6 +56,7 @@ order, each with its own tests.
     module table, data flow described, checked against the imports by `tests/test_architecture.py`)
 17. README CI badge and refreshed Results section (done: badge for `ci.yml` on `main`, every Results
     block names its data set, command and run date, checked by `tests/test_readme_results.py`)
-18. CHANGELOG.md
+18. CHANGELOG.md (done: Keep a Changelog format, 0.1.0 foundation and every merged pull request
+    under Unreleased, checked against pyproject and git history by `tests/test_changelog.py`)
 19. "What I learned" and "Next steps" in the README
 20. Release v1.0.0
