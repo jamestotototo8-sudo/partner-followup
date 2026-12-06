@@ -54,7 +54,8 @@ order, each with its own tests.
     `docs/run_summary.png` and `docs/replay_table.png` embedded in the README with captions)
 16. Architecture diagram covering metrics, replay and the daily job (done: README diagram and
     module table, data flow described, checked against the imports by `tests/test_architecture.py`)
-17. README CI badge and refreshed Results section
+17. README CI badge and refreshed Results section (done: badge for `ci.yml` on `main`, every Results
+    block names its data set, command and run date, checked by `tests/test_readme_results.py`)
 18. CHANGELOG.md
 19. "What I learned" and "Next steps" in the README
 20. Release v1.0.0

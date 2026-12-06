@@ -96,7 +96,8 @@ Why each line:
 - **offer_sent.** `A_Complete` follows once the offer has gone to the customer; the
   next move is the customer's. This is the stage where most cases stop: of the 14,183
   lost cases, 9,307 are cancelled straight from here, and 7,124 of those 9,307
-  cancellations come exactly 31 calendar days after `A_Complete`. That pattern looks
+  cancellations come exactly 31 calendar days after `A_Complete` (the "Cancelled
+  straight from offer_sent" line printed by `bpi-stages`). That pattern looks
   like an automatic cancellation when the customer does not answer, not a person
   deciding; it matters for the replay, because a window shorter than 31 days cannot see
   those losses.
