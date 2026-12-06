@@ -61,3 +61,7 @@ All notable changes to this project are listed here.
   errors per cutoff go to `results/replay_sample.json` and `results/replay_sample.md`,
   with the number of cutoffs where each estimate was closer. `--events`, `--window`,
   `--cutoffs`, `--out` and `--name` change the input, window, dates and output files.
+- The replay has been run on all 31,509 BPI 2017 applications; the results are committed in
+  `results/replay_full.json` and `results/replay_full.md`, and the README Results section
+  shows the sample and full-log tables side by side, with the commands, the run date and
+  what the comparison does and does not show.
