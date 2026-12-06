@@ -746,6 +746,37 @@ match the version in `pyproject.toml`, every line under Unreleased must name its
 request, and, when the full git history is available, every merged pull request in
 git must appear and the 0.1.0 date must be the date of the last foundation commit.
 
+## 18. What I learned, and what comes next
+
+Two README sections answer the questions interviewers ask most: "what did building
+this teach you?" and "what would you do next?". They are kept short and tied to this
+code, and a test (`tests/test_readme_lessons.py`) checks them the same way the Results
+section is checked.
+
+**What I learned** has six points. The two that matter most go together. First,
+snapshot pipeline numbers are wrong in a known direction: a partner still waiting has
+not failed, but the naive count treats it as not converted, so a young pipeline looks
+worse than it is. The clearest real example is from the loan log: frozen on 31 January
+2016, the naive figure said 45.2% of offers came back, while the full log later showed
+69.7%. Second, censoring is the fix: count only partners who have had the full time to
+move on (matured cohorts), and count a partner still waiting as "at least this long"
+(Kaplan-Meier). The other points are that rules on history must live in the database to
+be trusted, that a CSV must be able to go out to a spreadsheet and come back unchanged,
+that a job should check its own row counts before publishing, and that mapping real data
+onto your stages is a judgement you write down.
+
+The test re-runs the demo metrics and reads the committed replay results to check each
+number, and tries each claim on the code: it sends an UPDATE and a DELETE straight to the
+history tables and expects both refused, it exports a cell starting with "+44 20" and
+checks the import gives it back unchanged, and so on.
+
+**Next steps** opens with "These are not built", because a next step described as if it
+existed would be a claim the code does not support. Each step first says what the code
+does today: no logins and no record of who made a change, one list of 2026 US holidays,
+fit-score points written by hand with no real outcomes to learn from. The test checks
+those facts are still true, so the section has to be updated the day one of them is
+built.
+
 ## Questions you might be asked
 
 **What are the codes 404, 409 and 422?** Standard web answers: 404 means the thing

@@ -819,6 +819,72 @@ python scripts/screenshot_runs.py     # re-take the run summary and replay table
 - The demo partners are invented. No number from them says anything about real outreach.
 - The app does not send email and has no code path that could (a test checks this).
 
+## What I learned
+
+- **Snapshot pipeline metrics are biased in a known direction.** A partner still in a
+  stage has not failed yet, but the naive view counts it as not converted, so conversion
+  reads low while the pipeline is young; time in stage leaves the open stays out, so it
+  reads short. On the full BPI 2017 log frozen at 31 January 2016, naive
+  `offer_sent -> validating` conversion was 45.2% against 69.7% later, a 24.5-point
+  miss. On the demo data the naive median in `contacted` is 6 days, while three
+  partners still there have waited 9, 15 and 30 days.
+- **Censoring fixes this by using what is known about the open cases.** A matured
+  cohort only counts partners who have had the full window (30 days) to move on;
+  Kaplan-Meier counts an open stay as "at least this long" and then drops it from the
+  number at risk. With both, the demo `contacted` median becomes 11 days, and in the
+  replay the matured conversion was closer to the later outcome at 12 of 12 month ends
+  on the full log (all 11 compared cutoffs on the sample). It is not a free win: on
+  `validating -> won` naive was closer at 3 of 11 cutoffs, and the window is a choice
+  the method cannot make for you.
+- **A history is only trustworthy if the database enforces it.** `stage_events` and
+  `followup_tasks` have SQLite triggers that abort any UPDATE or DELETE, so the rule
+  holds even for someone editing the file with a database tool, not only through the
+  API. The pipeline also refuses skipped stages, moves dated before the previous one
+  and `lost` or `parked` without a reason. The cost is real: a move entered by mistake
+  stays in the history, and `won` and `lost` are final.
+- **CSV handling has to survive a round trip.** A cell starting with `=`, `+`, `-` or
+  `@` runs as a formula when a spreadsheet opens the file, so the export puts a single
+  quote in front and the importer removes exactly that quote. Deleting the sign instead
+  would change the record (a note starting "+44 20 ..." would lose its plus). The Excel
+  workbook needed its own fix, because openpyxl stores any text starting with `=` as a
+  formula unless the cell is forced to text.
+- **A job should check its own counts before it publishes.** The daily job compares
+  source rows with loaded, merged and rejected rows for each file and publishes nothing
+  if they do not add up. Fixing the workbook's zip timestamps to the report date made
+  two runs for the same date byte-identical, which turned "did anything change?" into
+  a `diff`.
+- **Mapping real data onto your model is a judgement you have to write down.** The
+  BPI statuses `Incomplete` and `Validating` alternate; treated as two stages, cases
+  would move backwards and conversion would mean little, so they count as one stay.
+  The mapping and the reason for each line are in [docs/DATA.md](docs/DATA.md).
+
+## Next steps
+
+These are not built. Each says what the code does today and what would change.
+
+- **Multi-user access.** Today there are no logins and `owner` is a free-text field on
+  the partner; `stage_events` and `followup_tasks` do not record who made a change.
+  Next: sign-in on the API, an author column on both history tables, the follow-up
+  queue filtered to the signed-in owner by default, and a server database such as
+  PostgreSQL instead of one SQLite file once several people write at the same time.
+- **Calendar integration.** Holidays are a list of 2026 US federal dates in
+  `followups.toml`, and one calendar applies to every partner. Next: read holidays from
+  a calendar file (iCalendar) per team or per partner country, and write the follow-up
+  queue out as calendar entries for each owner. The app would still send no email.
+- **Learning the fit-score weights once real outcomes exist.** The points in
+  `fit_score.toml` are a written judgement, and the twelve demo partners are invented,
+  so there is nothing to learn from yet. With a real pipeline of won and lost partners,
+  fit a simple model (logistic regression on the same fields: category, audience size,
+  warm introduction, partner programme, region, tags) and compare it with the written rule on partners
+  it was not fitted on. Partners still open would be left out or treated as matured
+  cohorts, for the same reason as above: open is not lost.
+- **Correcting a mistaken stage move without editing history.** Add a correction event
+  that voids an earlier one, so the history stays append-only but a wrong `lost` can be
+  undone and the metrics skip the voided move.
+- **Testing the window.** The replay was run with a 30-day window only, and most BPI
+  offer cancellations come at 31 days. `scripts/replay.py --window` already takes other
+  values; running 14, 45 and 60 days would show how much the result depends on it.
+
 ## How this was built
 
 Built by Kishore Balaji with AI-assisted coding tools. He reviewed, ran and can

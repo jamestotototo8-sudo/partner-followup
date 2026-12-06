@@ -58,5 +58,6 @@ order, each with its own tests.
     block names its data set, command and run date, checked by `tests/test_readme_results.py`)
 18. CHANGELOG.md (done: Keep a Changelog format, 0.1.0 foundation and every merged pull request
     under Unreleased, checked against pyproject and git history by `tests/test_changelog.py`)
-19. "What I learned" and "Next steps" in the README
+19. "What I learned" and "Next steps" in the README (done: both sections after Limitations,
+    every number and code claim checked by `tests/test_readme_lessons.py`)
 20. Release v1.0.0
