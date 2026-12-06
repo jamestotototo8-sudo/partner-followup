@@ -237,7 +237,9 @@ that it refuses through the other. What changes is how a problem is reported:
 - A bad value (a domain without a dot, a date written 05/01/2026, a negative audience,
   a channel such as "fax") is refused with code **422** and a message per field, for
   example "audience_size -3 is negative". A misspelt field name is refused too, rather
-  than quietly ignored.
+  than quietly ignored. An audience size too big for the database to hold (more than
+  9,223,372,036,854,775,807, usually a pasted cell gone wrong) is refused the same way;
+  before #41 it crashed the whole spreadsheet import and the daily job.
 - A partner whose web domain is already on file is refused with code **409**
   ("conflict"), naming the partner that already has it. Upper or lower case does not
   matter: `Juniper-Robotics.example` and `juniper-robotics.example` are the same.
@@ -728,9 +730,10 @@ and *Fixed* (things that were wrong).
 
 There are three headings today, newest first:
 
-- **Unreleased** is where the next change will be written down. It is empty ("Nothing
-  yet.") because everything so far went into 1.0.0, and it has no date because nothing
-  in it has been released.
+- **Unreleased** is where the next change is written down. It was empty ("Nothing
+  yet.") on release day because everything up to then went into 1.0.0; fixes made
+  since, such as the oversized audience size in #41, are listed here. It has no date
+  because nothing in it has been released yet.
 - **1.0.0, 6 December 2026** is the release: everything merged since the foundation,
   pull requests #21 to #37 and the work on issues #18 to #20. Each line ends with the
   number of the pull request (or issue) that added it, so a reader can open it and see

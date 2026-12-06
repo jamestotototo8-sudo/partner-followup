@@ -32,6 +32,8 @@ DOMAIN_RE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-
 SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*://")
 YES = {"yes", "y", "true", "1"}
 NO = {"no", "n", "false", "0", ""}
+# SQLite keeps a whole number in 8 bytes; anything larger fails inside the INSERT.
+SQLITE_MAX_INT = 2**63 - 1
 
 
 @dataclass
@@ -139,6 +141,8 @@ def clean_audience(value: str | int | None) -> int | None:
             raise RowError(f"audience_size '{value}' is not a whole number") from None
     if n < 0:
         raise RowError(f"audience_size {n} is negative")
+    if n > SQLITE_MAX_INT:
+        raise RowError(f"audience_size {n} is too large to store")
     return n
 
 

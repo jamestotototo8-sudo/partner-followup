@@ -141,6 +141,22 @@ def test_merged_and_rejected_rows_are_accounted_for_and_listed(tmp_path):
     assert "- contacts.csv row 27: channel 'fax' is not one of" in digest
 
 
+def test_an_audience_too_large_to_store_is_rejected_and_the_run_still_reconciles(tmp_path):
+    src = _source(tmp_path)
+    # Row 14: audience 2**63, one past SQLite's largest whole number. This used to
+    # raise OverflowError and stop the job with a traceback instead of a digest.
+    _append(src / "partners.csv", "Overflow Club,overflow.example,other,,9223372036854775808,"
+                                  "no,no,kb,2026-11-16,")
+    result = daily_job.run(src, tmp_path / "runs", AS_OF)
+    assert result.ok
+    counts = {c.source: (c.source_rows, c.loaded, c.merged, c.rejected, c.in_database)
+              for c in result.checks}
+    assert counts["partners.csv"] == (13, 12, 0, 1, 12)
+    rejected = _read_csv(result.published / daily_job.REJECTED_CSV)
+    assert [(r["source"], r["row"], r["reason"]) for r in rejected] == [
+        ("partners.csv", "14", "audience_size 9223372036854775808 is too large to store")]
+
+
 def test_count_rows_skips_blank_lines_and_keeps_a_quoted_line_break_in_one_row(tmp_path):
     f = tmp_path / "x.csv"
     f.write_text('a,b\n1,"two\nlines"\n\n3,4\n', encoding="utf-8")

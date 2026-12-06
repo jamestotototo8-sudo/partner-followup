@@ -192,3 +192,11 @@ def test_create_examples_on_docs_page_are_accepted(client):
     assert client.post("/partners/10/contacts", json=contact).status_code == 201
     assert schemas["NewContact"]["properties"]["channel"]["enum"] == [
         "call", "email", "event", "linkedin", "meeting"]
+
+
+def test_audience_too_large_to_store_is_422_not_500(client):
+    # 2**63 is one more than SQLite's largest whole number; it used to fail in the INSERT.
+    r = client.post("/partners", json={**JUNIPER, "audience_size": 2**63})
+    assert r.status_code == 422
+    assert "audience_size 9223372036854775808 is too large to store" in _messages(r)["audience_size"]
+    assert len(client.get("/partners").json()) == 12
