@@ -433,6 +433,12 @@ in stage in days):
 | 2016-11-30 | 29143 | 0.92 | 0.65 | adjusted | 0.00 | 0.00 | tie |
 | 2016-12-31 | 31509 | 0.67 | 0.60 | adjusted | 0.00 | 0.00 | tie |
 
+![The first two tables of results/replay_full.md: cutoffs where each estimate is closer, and mean absolute error per cutoff](docs/replay_table.png)
+
+*The same full-log tables as a picture: BPI 2017 loan applications, all 31,509 of them,
+frozen at each month end of 2016; read from the committed `results/replay_full.md` and
+rendered locally by `python scripts/screenshot_runs.py`. Not partnership data.*
+
 On the sample, on 31 January no application had been in a stage for 30 days, so there
 is no matured figure. The naive conversion error falls from 7.05 points on 29 February
 to 0.98 on 31 December and the matured error from 2.66 to 0.96. Step by step the sample
@@ -540,6 +546,14 @@ Open a run and the summary page shows the digest, top to bottom:
 5. **Source files and artifacts.** The SHA-256 of each file read, and the names of the
    files in the artifact.
 
+![The daily job's run summary for 2026-12-04 on the invented demo data: checks, 8 follow-ups due, pipeline tables](docs/run_summary.png)
+
+*The run summary for 2026-12-04 on the invented demo partners: the reconciliation checks,
+the 8 follow-ups due and the naive and censoring-aware pipeline tables. Produced by the
+workflow's own command, `python -m partner_followup daily --as-of 2026-12-04 --out runs
+--summary summary.md`, and rendered locally by `python scripts/screenshot_runs.py`; it is
+the file GitHub shows as the summary, not a capture of the github.com page.*
+
 A green run means every check passed and the digest was published. A red run whose
 summary starts with "checks failed, nothing published" means some rows were not
 accounted for; the table under it says which file and the list says which check. The
@@ -558,6 +572,7 @@ Optional:
 python scripts/fetch_bpi2017.py        # download the real BPI 2017 log (about 30 MB) and rebuild the extract
 python -m partner_followup bpi-stages --events data/raw/bpi2017_application_events.csv   # the full log
 pip install playwright && python scripts/screenshot_docs.py   # re-take the screenshot (uses Google Chrome)
+python scripts/screenshot_runs.py     # re-take the run summary and replay table pictures (same needs)
 ```
 
 ## Limitations
