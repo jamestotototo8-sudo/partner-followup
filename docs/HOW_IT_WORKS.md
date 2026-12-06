@@ -665,6 +665,28 @@ or the data change, running the script again updates both pictures, and
 figures the README quotes (8 follow-ups, Kestrel Launch Lab 11 business days overdue,
 12 of 12 cutoffs for matured conversion on the full log).
 
+## 15. How the pieces fit together
+
+The README has a diagram of the whole project. Read it as two flows that share the
+same pipeline-number code in the middle.
+
+- **The CRM flow.** A spreadsheet of partners, stage moves and contacts goes in. The
+  importer checks every row and stores the good ones in a small database whose stage
+  history cannot be rewritten. From there, the follow-up queue, the pipeline numbers
+  (naive and corrected) and the weekly spreadsheet are worked out. The daily job does
+  all of this in one go for one date, checks that every row is accounted for, and only
+  then publishes its digest; the API serves the same results on request.
+- **The test-on-real-data flow.** The real loan-application log is downloaded, its
+  statuses are turned into the same kind of stage history, and the replay asks, at each
+  past month end, which pipeline number was closer to what later happened. The answers
+  are saved in `results/`.
+
+Each box in the diagram is one file of the code, and each arrow between two boxes
+means one file uses the other. A test reads the code and the README and fails if a
+file is missing from the diagram, if an arrow is missing, or if an arrow points at a
+connection the code does not have, so the picture stays a true map rather than a
+drawing that slowly goes out of date.
+
 ## Questions you might be asked
 
 **What are the codes 404, 409 and 422?** Standard web answers: 404 means the thing

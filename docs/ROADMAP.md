@@ -52,7 +52,8 @@ order, each with its own tests.
     `--summary` on the `daily` command, reading the summary explained in the README)
 15. Screenshots of the run summary and the replay table (done: `scripts/screenshot_runs.py`,
     `docs/run_summary.png` and `docs/replay_table.png` embedded in the README with captions)
-16. Architecture diagram covering metrics, replay and the daily job
+16. Architecture diagram covering metrics, replay and the daily job (done: README diagram and
+    module table, data flow described, checked against the imports by `tests/test_architecture.py`)
 17. README CI badge and refreshed Results section
 18. CHANGELOG.md
 19. "What I learned" and "Next steps" in the README

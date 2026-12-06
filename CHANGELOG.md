@@ -93,3 +93,8 @@ All notable changes to this project are listed here.
 - The README now shows two more real pictures: the daily job's run summary for
   2026-12-04 on the demo data (`docs/run_summary.png`) and the full-log replay tables
   (`docs/replay_table.png`). `python scripts/screenshot_runs.py` re-takes both.
+- The README architecture diagram now shows every module, including the metrics,
+  censoring, replay and daily job paths, with one arrow per import between modules, and
+  a new "How data moves" part walks from the CSVs and the BPI log to the digest, the API
+  and `results/`. `tests/test_architecture.py` fails if the diagram or the module table
+  stops matching the code.
