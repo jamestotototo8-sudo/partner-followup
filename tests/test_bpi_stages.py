@@ -12,7 +12,7 @@ from partner_followup import censoring, metrics
 from partner_followup.bpi import Event, freeze_at, load_events, open_log, parse_xes
 from partner_followup.bpi_stages import (
     BPI_LINE, BPI_TIMED, OUTCOMES, STAGE_OF, CaseHistory, StageEntry, load_database, map_case,
-    map_cases, outcome_counts, reached_counts,
+    map_cases, offer_cancellations, outcome_counts, reached_counts,
 )
 from partner_followup.cli import main
 from partner_followup.db import connect
@@ -255,6 +255,39 @@ def test_command_on_the_sample(capsys):
     # 465 of the 650 applications that got an offer reached validating (fits the path counts above)
     assert (conv["offer_sent"]["entered"], conv["offer_sent"]["moved_on"]) == (650, 465)
     assert (conv["validating"]["entered"], conv["validating"]["moved_on"]) == (465, 368)
+    assert out["offer_cancellations"] == {"cancelled_from_offer": 182, "most_common_days": 31,
+                                         "with_that_gap": 139}
+
+
+def test_offer_cancellations_by_hand():
+    # A: offer 1 Mar 23:30, cancelled 1 Apr 00:10 -> 31 calendar days (the clock gap is 30 days 41 min)
+    # B: offer 3 Mar, cancelled 3 Apr -> 31 days
+    # C: offer 3 Mar, cancelled 7 Mar -> 4 days
+    # D: offer 3 Mar, denied 10 Mar -> lost but not cancelled, left out
+    # E: cancelled from accepted, before any offer -> left out
+    # F: offer sent, still open -> left out
+    # Cancelled from offer: A, B, C = 3; gaps 31, 31, 4, so the most common is 31 (2 cases).
+    created = ("A_Create Application", "2016-02-20T09:00:00Z")
+    accepted = ("A_Accepted", "2016-02-21T09:00:00Z")
+    cases = [
+        map_case(case(created, accepted, ("A_Complete", "2016-03-01T23:30:00Z"),
+                      ("A_Cancelled", "2016-04-01T00:10:00Z"), case_id="Application_1")),
+        map_case(case(created, accepted, ("A_Complete", "2016-03-03T10:00:00Z"),
+                      ("A_Cancelled", "2016-04-03T10:00:00Z"), case_id="Application_2")),
+        map_case(case(created, accepted, ("A_Complete", "2016-03-03T10:00:00Z"),
+                      ("A_Cancelled", "2016-03-07T10:00:00Z"), case_id="Application_3")),
+        map_case(case(created, accepted, ("A_Complete", "2016-03-03T10:00:00Z"),
+                      ("A_Denied", "2016-03-10T10:00:00Z"), case_id="Application_4")),
+        map_case(case(created, accepted, ("A_Cancelled", "2016-02-25T10:00:00Z"), case_id="Application_5")),
+        map_case(case(created, accepted, ("A_Complete", "2016-03-03T10:00:00Z"), case_id="Application_6")),
+    ]
+    assert [c.stages[-2:] for c in cases[:3]] == [("offer_sent", "lost")] * 3
+    assert offer_cancellations(cases) == {"cancelled_from_offer": 3, "most_common_days": 31,
+                                          "with_that_gap": 2}
+    # a tie goes to the shorter gap; no cancelled offers gives no gap
+    assert offer_cancellations(cases[1:3])["most_common_days"] == 4
+    assert offer_cancellations(cases[3:]) == {"cancelled_from_offer": 0, "most_common_days": None,
+                                              "with_that_gap": 0}
 
 
 FULL_LOG = HERE.parent / "data" / "raw" / "bpi2017_application_events.csv"
@@ -265,6 +298,9 @@ def test_full_log_if_downloaded():
     cases = map_cases(load_events(FULL_LOG))
     assert outcome_counts(cases) == {"won": 17228, "lost": 14183, "open": 98}
     assert sum(c.ignored_after_outcome for c in cases) == 1   # one case denied twice
+    # quoted in the README and docs/DATA.md: 7,124 of 9,307 cancelled exactly 31 days after the offer
+    assert offer_cancellations(cases) == {"cancelled_from_offer": 9307, "most_common_days": 31,
+                                          "with_that_gap": 7124}
     for c in cases:
         open_part = [ORDER[s] for s in c.stages if s not in OUTCOMES]
         assert open_part == sorted(set(open_part)) and open_part[0] == 0, c.case_id

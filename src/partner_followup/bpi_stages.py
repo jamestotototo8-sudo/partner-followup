@@ -30,6 +30,7 @@ from __future__ import annotations
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Iterable
 
@@ -123,6 +124,25 @@ def reached_counts(cases: Iterable[CaseHistory]) -> dict[str, int]:
     return {s: c.get(s, 0) for s in BPI_LINE + ("lost",)}
 
 
+def offer_cancellations(cases: Iterable[CaseHistory]) -> dict:
+    """Cases cancelled straight from offer_sent, and how many calendar days after the offer.
+
+    A case counts when its last two stages are offer_sent then lost by
+    A_Cancelled. Days are between the UTC dates of the two entries, as in time in
+    stage. Returns the count, the most common gap in days (the smallest on a tie;
+    None when there are no such cases) and how many cases had that gap.
+    """
+    gaps: Counter = Counter()
+    for case in cases:
+        e = case.entries
+        if len(e) >= 2 and e[-1].activity == "A_Cancelled" and e[-2].stage == "offer_sent":
+            gaps[(date.fromisoformat(e[-1].entered_at[:10]) - date.fromisoformat(e[-2].entered_at[:10])).days] += 1
+    if not gaps:
+        return {"cancelled_from_offer": 0, "most_common_days": None, "with_that_gap": 0}
+    days = min(gaps, key=lambda d: (-gaps[d], d))
+    return {"cancelled_from_offer": sum(gaps.values()), "most_common_days": days, "with_that_gap": gaps[days]}
+
+
 STAGE_EVENTS = """
 CREATE TABLE IF NOT EXISTS stage_events (
     id         INTEGER PRIMARY KEY,
@@ -168,4 +188,9 @@ def summary(cases: list[CaseHistory]) -> str:
     lines.append("Applications that ever entered each stage:")
     for stage, n in reached_counts(cases).items():
         lines.append(f"  {stage:<12} {n:>6}")
+    oc = offer_cancellations(cases)
+    if oc["cancelled_from_offer"]:
+        lines.append(f"Cancelled straight from offer_sent: {oc['cancelled_from_offer']}; "
+                     f"most common gap {oc['most_common_days']} calendar days after the offer "
+                     f"({oc['with_that_gap']} applications)")
     return "\n".join(lines)
