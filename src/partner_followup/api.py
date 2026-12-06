@@ -17,6 +17,8 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from . import __version__
+from .censoring import DEFAULT_WINDOW_DAYS
+from .compare import side_by_side
 from .db import connect
 from .export import to_csv
 from .fit_score import load_rule, score
@@ -183,6 +185,76 @@ class FollowUpQueue(BaseModel):
     as_of: date
     count: int
     items: list[FollowUpItem]
+
+
+class NaiveStep(BaseModel):
+    entered: int = Field(description="Partners who ever entered the first stage.")
+    moved_on: int = Field(description="Of those, partners who ever entered the second stage.")
+    still_in_stage: int = Field(description="Partners whose latest stage is the first one; "
+                                            "the naive rate counts them as not converted.")
+    conversion: float | None = Field(description="moved_on / entered; null if nobody entered.")
+
+
+class MaturedStep(BaseModel):
+    matured: int = Field(description="Partners who first entered the first stage at least "
+                                     "window_days before as_of.")
+    converted_in_window: int = Field(description="Of those, partners who entered the second "
+                                                 "stage within window_days.")
+    conversion: float | None = Field(description="converted_in_window / matured; null if none matured.")
+
+
+class StepMetrics(BaseModel):
+    from_stage: str
+    to_stage: str
+    naive: NaiveStep
+    censoring_aware: MaturedStep
+
+
+class NaiveTime(BaseModel):
+    finished_stays: int
+    open_stays: int = Field(description="Stays still in progress, left out of the naive median.")
+    median_days: float | None
+    mean_days: float | None
+
+
+class KaplanMeierTime(BaseModel):
+    stays: int = Field(description="Every stay entered by as_of, finished or not.")
+    censored: int = Field(description="Stays still open on as_of: counted as 'at least this long'.")
+    km_median_days: float | None = Field(description="Kaplan-Meier median; null if there are no "
+                                                     "stays or survival never falls to one half.")
+
+
+class StageTimeMetrics(BaseModel):
+    stage: str
+    naive: NaiveTime
+    censoring_aware: KaplanMeierTime
+
+
+class ResponseRate(BaseModel):
+    contacted_partners: int
+    responded_partners: int
+    response_rate: float | None
+
+
+class PipelineMetrics(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{
+        "as_of": "2026-12-04", "window_days": 30,
+        "conversion": [{
+            "from_stage": "contacted", "to_stage": "responded",
+            "naive": {"entered": 9, "moved_on": 5, "still_in_stage": 3, "conversion": 5 / 9},
+            "censoring_aware": {"matured": 6, "converted_in_window": 4, "conversion": 4 / 6}}],
+        "time_in_stage": [{
+            "stage": "contacted",
+            "naive": {"finished_stays": 6, "open_stays": 3, "median_days": 6.0, "mean_days": 9.5},
+            "censoring_aware": {"stays": 9, "censored": 3, "km_median_days": 11.0}}],
+        "response_rate": {"contacted_partners": 9, "responded_partners": 6, "response_rate": 6 / 9}}]})
+
+    as_of: date | None = Field(description="Date the censoring-aware figures are worked out for; "
+                                            "null only when there is no stage history.")
+    window_days: int
+    conversion: list[StepMetrics]
+    time_in_stage: list[StageTimeMetrics]
+    response_rate: ResponseRate
 
 
 class Problem(BaseModel):
@@ -572,6 +644,24 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         items = [i for i in queue(conn, as_of, rule, config)
                  if segment.matches(tags=(), stage=i.stage, fit_score=i.fit_score, owner=owners[i.partner_id])]
         return {"as_of": as_of.isoformat(), "count": len(items), "items": [i.as_dict() for i in items]}
+
+    @app.get("/metrics", summary="Pipeline metrics, naive and censoring-aware side by side")
+    def metrics(
+        as_of: date | None = Query(default=None, examples=["2026-12-04"],
+                                   description="Day the censoring-aware figures are worked out for "
+                                               "(YYYY-MM-DD). Defaults to the last date in the stage history."),
+        window: int = Query(default=DEFAULT_WINDOW_DAYS, ge=1, le=3650, examples=[30],
+                            description="Days a partner must have been in a stage to count in the "
+                                        "matured cohort, and days it has to move on."),
+        conn: sqlite3.Connection = Depends(get_conn),
+    ) -> PipelineMetrics:
+        """The naive figures count everything in the database and treat partners still in
+        a stage as finished: still in the first stage means not converted, and open stays
+        are left out of time in stage. The censoring-aware figures look only at what was
+        known on `as_of`: conversion over partners who entered at least `window` days
+        earlier, and a Kaplan-Meier median that counts open stays as "at least this long".
+        On the invented demo data these numbers are illustrative only."""
+        return side_by_side(conn, as_of, window)
 
     @app.get("/export/{file}", summary="Download partners, stage history or contacts as CSV",
              response_class=Response,
