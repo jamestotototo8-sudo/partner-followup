@@ -1,5 +1,9 @@
 # partner-followup
 
+[![CI](https://github.com/jamestotototo8-sudo/partner-followup/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jamestotototo8-sudo/partner-followup/actions/workflows/ci.yml?query=branch%3Amain)
+
+The badge shows the latest run of the test workflow (`.github/workflows/ci.yml`) on `main`.
+
 A small CRM for partnership outreach, run as an API. It keeps partner records with
 tags, scores how well each partner fits using a written points rule, tracks each
 partner through the outreach pipeline, and lists who needs a follow-up today and why.
@@ -141,7 +145,7 @@ a shared spreadsheet. Three things go wrong:
   `runs/` folder is uploaded as an artifact. It uses no secrets, only reads the
   repository and sends nothing. See [Reading the scheduled run](#reading-the-scheduled-run).
 - **Real data for the metric test.** No public dataset holds real partnership
-  pipelines, so the metric code will be checked on the BPI Challenge 2017 loan
+  pipelines, so the metric code is checked on the BPI Challenge 2017 loan
   application log: real, anonymised, timestamped stage histories. That log is loan
   applications, not partnerships. Its ten application statuses are mapped onto five
   ordered stages, `created -> accepted -> offer_sent -> validating -> won`, with
@@ -318,10 +322,47 @@ scores to `results/`.
 
 ## Results
 
-These numbers were produced by the code in this repository on 2026-12-05.
+Every figure in this section was produced by running the command listed with it, in
+this repository, on the date given. The figures come from three data sets, and each
+block says which one it uses:
 
-**Real data reconciliation** (`python scripts/fetch_bpi2017.py`, output saved in
-[`data/extract/bpi2017_manifest.json`](data/extract/bpi2017_manifest.json)):
+- **Real BPI 2017**: the public BPI Challenge 2017 log of loan applications (real,
+  anonymised; not partnership data). The 651-application sample is committed in
+  `data/extract/`; the full 31,509-application log is downloaded by
+  `python scripts/fetch_bpi2017.py`.
+- **Invented demo**: the twelve hand-written demo partners in `data/demo/`. Fictional;
+  every figure from them is illustrative only and says nothing about real outreach.
+- **Invented test history**: the ten-partner history written into
+  `tests/test_metrics.py`, whose figures are worked out by hand in the test comments.
+
+Where a block names a test file, that test checks the figure against the code, so
+`python -m pytest -q` fails if the figure stops being true.
+
+| Block | Data set | Command | Run on |
+|---|---|---|---|
+| Real data reconciliation | Real BPI 2017 | `python scripts/fetch_bpi2017.py` | 2026-12-05 |
+| Follow-up queue | Invented demo | `python -m partner_followup followups --db demo.db --as-of 2026-12-04` | 2026-12-05 |
+| Segments | Invented demo | `python -m pytest tests/test_api_filters.py` | 2026-12-05 |
+| CSV round trip | Invented demo | `python -m partner_followup export --db demo.db --folder sheet` | 2026-12-05 |
+| Naive pipeline metrics | Invented demo | `python -m partner_followup metrics --db demo.db` | 2026-12-05 |
+| Censoring-aware metrics | Invented demo | `python -m partner_followup metrics --db demo.db --as-of 2026-12-04` | 2026-12-05 |
+| Weekly workbook | Invented demo | `python -m partner_followup weekly --db demo.db --as-of 2026-12-04` | 2026-12-05 |
+| Daily job | Invented demo | `python -m partner_followup daily --as-of 2026-12-04 --out runs1` | 2026-12-05 |
+| Ten-partner test history | Invented test history | `python -m pytest tests/test_metrics.py tests/test_censoring.py` | 2026-12-05 |
+| BPI 2017 statuses mapped onto stages | Real BPI 2017 | `python -m partner_followup bpi-stages` | 2026-12-05 |
+| Replay: naive against censoring-aware, sample and full log | Real BPI 2017 | `python scripts/replay.py` | 2026-12-05 |
+
+The demo blocks start from `python -m partner_followup seed --db demo.db`. The table
+gives the main command; each block below gives the full sequence.
+`tests/test_readme_results.py` checks that this table and the blocks below agree, and
+re-runs the demo and sample commands to check the tables quoted from them.
+
+### Real data reconciliation
+
+Data set: real BPI 2017. Command: `python scripts/fetch_bpi2017.py`, which downloads the
+log, extracts the application events and saves the counts in
+[`data/extract/bpi2017_manifest.json`](data/extract/bpi2017_manifest.json). Run on:
+2026-12-05.
 
 | | Count |
 |---|---|
@@ -333,31 +374,50 @@ These numbers were produced by the code in this repository on 2026-12-05.
 The 239,595 parsed events equal the sum of the ten `A_` activity counts in the log's
 own header, so the parser lost no application event.
 
-**Follow-up queue on the invented demo data, illustrative only**
-(`python -m partner_followup seed --db demo.db` then
-`python -m partner_followup followups --db demo.db --as-of 2026-12-04`):
+### Follow-up queue
+
+Data set: invented demo, illustrative only. Command:
+`python -m partner_followup seed --db demo.db` then
+`python -m partner_followup followups --db demo.db --as-of 2026-12-04`. Run on: 2026-12-05.
+
 12 partners loaded with 0 rejected rows; 8 partners due or overdue on 2026-12-04.
 The most overdue is Kestrel Launch Lab: last outreach Wednesday 11 November, due five
 business days later on 18 November, 11 business days overdue (Thanksgiving, 26 November,
 is not counted).
 
-**Segments on the same demo data, illustrative only** (`GET /partners` and
-`GET /followups?as_of=2026-12-04` with filters, checked in `tests/test_api_filters.py`
-against counts worked by hand): 5 of the 12 partners are tagged fintech, 2 carry both
+### Segments
+
+Data set: invented demo, illustrative only. Command:
+`python -m pytest tests/test_api_filters.py`, which seeds the demo data and calls
+`GET /partners` and `GET /followups?as_of=2026-12-04` with filters, checking counts worked
+by hand; the same calls can be made from the `/docs` page after
+`python -m partner_followup serve --db demo.db`. Run on: 2026-12-05.
+
+5 of the 12 partners are tagged fintech, 2 carry both
 fintech and founders, and 2 are in `contacted`, owned by `jr` and score 50 or more
 (Quarry Street Accelerator 72, Summit Student Ventures 52). Of the 8 queue items on
 4 December, 3 belong to `kb` and 5 to `jr`; 2 of `jr`'s score 50 or more.
 
-**CSV round trip on the same demo data** (`python -m partner_followup export --db demo.db
---folder sheet`, then `seed --db again.db --folder sheet` and `export` again, checked in
-`tests/test_export.py`): 12 partners, 46 stage moves and 25 contacts exported, re-imported
+### CSV round trip
+
+Data set: invented demo, illustrative only. Command:
+`python -m partner_followup export --db demo.db --folder sheet`, then
+`python -m partner_followup seed --db again.db --folder sheet`, then
+`python -m partner_followup export --db again.db --folder sheet2` and
+`diff -r sheet sheet2`, which printed nothing; checked in `tests/test_export.py`. Run on:
+2026-12-05.
+
+12 partners, 46 stage moves and 25 contacts exported, re-imported
 with 0 rejected rows, and the second export is byte-for-byte the first. The exported
 stage and contact files are identical to the hand-written demo files; the partner file
 differs only in tag order, which the export sorts.
 
-**Naive pipeline metrics on the same demo data, illustrative only**
-(`python -m partner_followup metrics --db demo.db`; the response rate and the
-contacted step are checked by hand in `tests/test_metrics.py`):
+### Naive pipeline metrics
+
+Data set: invented demo, illustrative only. Command:
+`python -m partner_followup metrics --db demo.db` (the first two tables and the last line
+it prints); the response rate and the contacted step are checked by hand in
+`tests/test_metrics.py`. Run on: 2026-12-05.
 
 | Step | Entered | Moved on | Still in stage | Conversion |
 |---|---|---|---|---|
@@ -377,9 +437,12 @@ conversion even though two of them were first emailed less than two weeks
 before the last date in the data; that is the bias the censoring-aware versions
 correct.
 
-**Censoring-aware metrics on the same demo data, illustrative only**
-(`python -m partner_followup metrics --db demo.db --as-of 2026-12-04`, 30-day
-window; the contacted rows are worked by hand in `tests/test_censoring.py`):
+### Censoring-aware metrics
+
+Data set: invented demo, illustrative only. Command:
+`python -m partner_followup metrics --db demo.db --as-of 2026-12-04` (30-day window, the
+default); the contacted rows are worked by hand in `tests/test_censoring.py`. Run on:
+2026-12-05.
 
 | Step | Entered | Matured (entered by 4 Nov) | Moved on within 30 days | Matured conversion | Naive |
 |---|---|---|---|---|---|
@@ -406,10 +469,15 @@ them as "at least that long" puts the median at 11 days. The later steps rest on
 to three matured partners, so their 100% says little. On 12 partners none of this is
 evidence about which estimate is better; that is what the BPI replay below is for.
 
-**Weekly workbook on the same demo data, illustrative only**
-(`python -m partner_followup weekly --db demo.db --as-of 2026-12-04`, which printed
+### Weekly workbook
+
+Data set: invented demo, illustrative only. Command:
+`python -m partner_followup weekly --db demo.db --as-of 2026-12-04`; checked cell by cell
+in `tests/test_workbook.py`. Run on: 2026-12-05.
+
+The command printed
 `weekly-2026-12-04.xlsx: sheets Follow-ups, Pipeline metrics; 8 follow-ups due on
-2026-12-04`; opened and checked cell by cell in `tests/test_workbook.py`): the
+2026-12-04`. The
 `Follow-ups` sheet has the 8 queue items above, first Kestrel Launch Lab (owner `kb`,
 due 18 November, 11 business days overdue, last contact 11 November, 23 days earlier)
 and last Cedar and Pine Workspace (owner `jr`, due 2 December, 2 overdue, no contact
@@ -419,9 +487,12 @@ within 30 days 4, censoring-aware 66.7%; for time in contacted, naive median 6 a
 9.5 over 6 finished stays, Kaplan-Meier median 11 over all 9 stays, 3 of them censored.
 `GET /metrics?as_of=2026-12-04` returns the same figures as JSON (`tests/test_api_metrics.py`).
 
-**Daily job on the same demo data, illustrative only**
-(`python -m partner_followup daily --as-of 2026-12-04 --out runs1`, then again with
-`--out runs2`, then `diff -r runs1/2026-12-04 runs2/2026-12-04`, which printed nothing):
+### Daily job
+
+Data set: invented demo, illustrative only. Command:
+`python -m partner_followup daily --as-of 2026-12-04 --out runs1`, then again with
+`--out runs2`, then `diff -r runs1/2026-12-04 runs2/2026-12-04`, which printed nothing;
+checked in `tests/test_daily_job.py`. Run on: 2026-12-05.
 
 | File | Source rows | Loaded | Merged | Rejected | Rows in table | Result |
 |---|---|---|---|---|---|---|
@@ -438,20 +509,30 @@ cases, a file with one repeated and one rejected partner (14 source rows = 12 + 
 and an importer that silently drops the last contact (25 source rows, 24 accounted for,
 nothing published).
 
-On the ten-partner test history frozen on its last date (17 April), the Kaplan-Meier
+### Ten-partner test history
+
+Data set: invented test history, written into `tests/test_metrics.py`. Command:
+`python -m pytest tests/test_metrics.py tests/test_censoring.py`, which builds the history
+and checks each figure below against values worked out by hand in the test comments. Run
+on: 2026-12-05.
+
+Frozen on its last date (17 April), the Kaplan-Meier
 medians are identified 6, researched 6.5, contacted 8, responded 8.5, meeting 11.5,
 proposal 15 and parked 24 days, against naive 6, 6, 7, 8, 9, 15 and 24; matured
 conversion from contacted to responded with a 14-day window is 5 of 7, against the
 naive 6 of 8.
 
-The ten-partner test history gives values worked out by hand in the test comments:
-conversion from contacted to responded 6 of 8 (75%), median time in contacted 7 days
-(in proposal 15, the mean of the two middle stays 14 and 16), response rate 7 of 8.
+Naively, conversion from contacted to responded is 6 of 8 (75%), the median time in
+contacted is 7 days (in proposal 15, the mean of the two middle stays 14 and 16), and the
+response rate is 7 of 8.
 
-**BPI 2017 statuses mapped onto stages** (`python -m partner_followup bpi-stages
---events data/raw/bpi2017_application_events.csv` after the fetch script; the sample
-figures, from `bpi-stages` alone, are checked in `tests/test_bpi_stages.py`). Loan
-applications, not partnerships:
+### BPI 2017 statuses mapped onto stages
+
+Data set: real BPI 2017, loan applications, not partnerships. Command:
+`python -m partner_followup bpi-stages` for the committed sample (checked in
+`tests/test_bpi_stages.py`), and `python scripts/fetch_bpi2017.py` then
+`python -m partner_followup bpi-stages --events data/raw/bpi2017_application_events.csv`
+for the full log. Run on: 2026-12-05.
 
 | | Sample | Full log |
 |---|---|---|
@@ -467,11 +548,18 @@ outcome and is ignored. On the full log the naive conversion from `offer_sent` t
 median time in `offer_sent` is 10 calendar days both naively and by Kaplan-Meier as of
 1 February 2017, because only 53 of 31,362 offer stays are still open at the end of the
 log. 7,124 of the 9,307 applications cancelled straight from `offer_sent` were cancelled
-exactly 31 days after the offer, which looks like an automatic timeout. These are
-descriptions of the mapped log, not yet the replay comparison.
+exactly 31 calendar days after the offer (the `Cancelled straight from offer_sent` line of
+the full-log output), which looks like an automatic timeout. On the sample it is 139 of 182. These describe
+the mapped log; the replay below compares the two estimates.
 
-**Replay: naive against censoring-aware on BPI 2017, sample and full log.** Loan
-applications, not partnerships. Each run freezes the log at the end of every month of
+### Replay: naive against censoring-aware, sample and full log
+
+Data set: real BPI 2017, loan applications, not partnerships. Command:
+`python scripts/replay.py` for the sample, and the full-log command below. Run on:
+2026-12-05; re-running both left `results/` unchanged (`git diff --exit-code results/`,
+which CI also runs for the sample).
+
+Each run freezes the log at the end of every month of
 2016, computes both estimates from what was visible, and scores them against what the
 whole log later showed for the same applications (30-day matured window; the method
 is checked on a six-application log worked by hand in `tests/test_replay.py`). At each

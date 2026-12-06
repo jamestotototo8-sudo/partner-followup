@@ -153,6 +153,7 @@ def cmd_bpi_stages(args) -> int:
             "outcomes": bpi_stages.outcome_counts(cases),
             "reached": bpi_stages.reached_counts(cases),
             "ignored_after_outcome": sum(c.ignored_after_outcome for c in cases),
+            "offer_cancellations": bpi_stages.offer_cancellations(cases),
             "conversion": conversion(conn), "time_in_stage": time_in_stage(conn),
             "censoring_aware": {
                 "as_of": None if as_of is None else as_of.isoformat(),

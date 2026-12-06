@@ -687,6 +687,37 @@ file is missing from the diagram, if an arrow is missing, or if an arrow points 
 connection the code does not have, so the picture stays a true map rather than a
 drawing that slowly goes out of date.
 
+## 16. Where every number in the README comes from
+
+A number is only worth quoting if someone else can get it again. So the README's
+Results section opens with a small table, one line per group of figures, giving three
+things:
+
+- **The data set.** *Real BPI 2017* is the public loan-application log: real
+  applications, but loans, not partnerships. *Invented demo* is the twelve made-up
+  partners, so those figures only show what the tool prints, not how real outreach
+  goes. *Invented test history* is the ten-partner example inside the tests, worked
+  out by hand.
+- **The command** that prints the figures, for example
+  `python -m partner_followup metrics --db demo.db --as-of 2026-12-04`.
+- **The date** it was run.
+
+Each group then has its own heading repeating those three things before the figures.
+A test reads this table, checks every group has all three, and runs the demo and
+sample commands again to check the tables in the README still match what they print.
+So if a code change moves a number, the tests fail until the README is updated.
+
+The badge at the top of the README is a small picture GitHub draws from the latest
+test run on `main`: green "passing" means every test passed on the last change. It is
+the at-a-glance answer to "does this still work?", and the Results table is the answer
+to "where did this number come from?".
+
+One figure needed a small code change to qualify: that most loan offers that are
+cancelled are cancelled exactly 31 days after the offer. No command printed it
+before; now `bpi-stages` prints it as its own line, "Cancelled straight from offer_sent",
+so it comes from a command like everything else (7,124 of 9,307 on the full log, 139
+of 182 on the sample).
+
 ## Questions you might be asked
 
 **What are the codes 404, 409 and 422?** Standard web answers: 404 means the thing

@@ -98,3 +98,12 @@ All notable changes to this project are listed here.
   a new "How data moves" part walks from the CSVs and the BPI log to the digest, the API
   and `results/`. `tests/test_architecture.py` fails if the diagram or the module table
   stops matching the code.
+- The README shows a CI status badge for the test workflow on `main`, and its Results
+  section now gives each group of figures its data set (real BPI 2017, invented demo or
+  invented test history), the command that produced it and the date it was run.
+  `tests/test_readme_results.py` re-runs the demo and sample commands and fails if a
+  quoted table no longer matches.
+- `bpi-stages` prints a new line, "Cancelled straight from offer_sent", with the number
+  of applications cancelled right after the offer and the most common gap in calendar
+  days (31 days, 7,124 of 9,307 on the full log; 139 of 182 on the sample); `--json`
+  gives it as `offer_cancellations`.
