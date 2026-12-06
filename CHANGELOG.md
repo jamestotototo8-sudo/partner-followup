@@ -9,6 +9,13 @@ issue) that added it.
 
 ## [Unreleased]
 
+### Added
+
+- `docs/WORKED_EXAMPLE.md`: the "contacted" stage of the demo data worked out by hand,
+  from the nine stays to naive conversion (55.6%) and median (6 days), matured-cohort
+  conversion (66.7%) and the Kaplan-Meier table and median (11 days), linked from the
+  README and checked against the code by `tests/test_worked_example.py`. (issue #43)
+
 ### Changed
 
 - The API's request and response models moved from `api.py` into a new
