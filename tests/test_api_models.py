@@ -123,3 +123,50 @@ def test_snooze_must_end_after_it_starts():
         api_models.Snooze(on="2026-12-04", until="2026-12-04", note="board meeting")
     ok = api_models.Snooze(on="2026-12-04", until="2026-12-05", note="  board meeting ")
     assert ok.note == "board meeting"
+
+
+# The two helpers api.py keeps outside create_app, checked on the seeded demo data.
+
+DEMO = Path(__file__).resolve().parents[1] / "data" / "demo"
+
+
+@pytest.fixture
+def demo_conn(tmp_path):
+    from partner_followup.cli import main
+    from partner_followup.db import connect
+
+    db = tmp_path / "demo.db"
+    assert main(["seed", "--db", str(db), "--folder", str(DEMO)]) == 0
+    conn = connect(db)
+    yield conn
+    conn.close()
+
+
+def test_load_partner_returns_the_row_with_sorted_tags(demo_conn):
+    from partner_followup.api import load_partner
+
+    # Partner 10 is Kestrel Launch Lab in data/demo/partners.csv, tag founders.
+    rec = load_partner(demo_conn, 10)
+    assert (rec["name"], rec["domain"], rec["audience_size"], rec["tags"]) == \
+        ("Kestrel Launch Lab", "kestrel-launch.example", 700, ["founders"])
+
+
+@pytest.mark.parametrize("partner_id", [0, 999, 2**63, -2**63 - 1])
+def test_load_partner_answers_none_for_an_id_not_on_file(demo_conn, partner_id):
+    from partner_followup.api import load_partner
+
+    assert load_partner(demo_conn, partner_id) is None
+
+
+def test_partner_record_is_the_row_insert_partner_stores():
+    from partner_followup.api import partner_record
+
+    body = api_models.NewPartner(name=" Juniper Robotics Club ", domain="Juniper-Robotics.example",
+                                 category="University_Club", region=" ", audience_size="450",
+                                 warm_intro="yes", created_on="2026-12-04")
+    assert partner_record(body) == {
+        "partner_key": "juniper-robotics.example", "name": "Juniper Robotics Club",
+        "domain": "juniper-robotics.example", "category": "university_club", "region": None,
+        "audience_size": 450, "has_partner_program": 0, "warm_intro": 1, "owner": None,
+        "created_on": "2026-12-04",
+    }

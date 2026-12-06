@@ -41,6 +41,40 @@ The demo database holds invented partners only.
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
+# Error answers listed on the /docs page, shared by the routes that can give them.
+NOT_FOUND = {404: {"model": Problem, "description": "No partner with this id"}}
+BAD_FILTER = {422: {"model": Problem, "description": "A filter value is blank, negative or not a stage"}}
+TASK_REFUSED = {**NOT_FOUND,
+                409: {"model": Problem, "description": "The partner is not in the queue that day, "
+                                                       "or the date is before its last action"}}
+
+
+def load_partner(conn: sqlite3.Connection, partner_id: int) -> dict | None:
+    """The partner's row with its tags in alphabetical order, or None if there is none.
+
+    An id SQLite cannot hold cannot be on file, and asking for it would raise
+    OverflowError, so it is answered as missing without a query.
+    """
+    if abs(partner_id) > SQLITE_MAX_INT:
+        return None
+    row = conn.execute("SELECT * FROM partners WHERE id = ?", (partner_id,)).fetchone()
+    if row is None:
+        return None
+    rec = dict(row)
+    rec["tags"] = [r["tag"] for r in conn.execute(
+        "SELECT tag FROM partner_tags WHERE partner_id = ? ORDER BY tag", (partner_id,))]
+    return rec
+
+
+def partner_record(body: NewPartner) -> dict:
+    """A checked POST /partners body as the row insert_partner stores; the domain is the key."""
+    return {
+        "partner_key": body.domain, "name": body.name, "domain": body.domain,
+        "category": body.category, "region": body.region, "audience_size": body.audience_size,
+        "has_partner_program": int(body.has_partner_program), "warm_intro": int(body.warm_intro),
+        "owner": body.owner, "created_on": body.created_on.isoformat(),
+    }
+
 
 def create_app(db_path: str | Path, followups_config: str | Path | None = None) -> FastAPI:
     app = FastAPI(title="partner-followup", version=__version__, description=DESCRIPTION)
@@ -55,14 +89,9 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
             conn.close()
 
     def partner_or_404(conn, partner_id: int) -> dict:
-        # An id SQLite cannot hold cannot be on file; asking would raise OverflowError.
-        row = None if abs(partner_id) > SQLITE_MAX_INT else conn.execute(
-            "SELECT * FROM partners WHERE id = ?", (partner_id,)).fetchone()
-        if row is None:
+        rec = load_partner(conn, partner_id)
+        if rec is None:
             raise HTTPException(404, f"no partner with id {partner_id}")
-        rec = dict(row)
-        rec["tags"] = [r["tag"] for r in conn.execute(
-            "SELECT tag FROM partner_tags WHERE partner_id = ? ORDER BY tag", (partner_id,))]
         return rec
 
     def detail(conn, partner_id: int) -> dict:
@@ -73,18 +102,14 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         return {**rec, "fit": score(rec, rule).as_dict(), "stage": current_stage(conn, partner_id),
                 "history": history(conn, partner_id), "contacts": contacts}
 
-    not_found = {404: {"model": Problem, "description": "No partner with this id"}}
-
     def segment_or_422(**kwargs) -> Segment:
         try:
             return Segment.build(**kwargs)
         except BadFilter as e:
             raise HTTPException(422, str(e)) from None
 
-    bad_filter = {422: {"model": Problem, "description": "A filter value is blank, negative or not a stage"}}
-
     @app.get("/partners", summary="List partners with stage and fit score, optionally one segment",
-             responses=bad_filter)
+             responses=BAD_FILTER)
     def list_partners(
         tag: list[str] = Query(default=[], examples=[["fintech"]],
                                description="Keep partners carrying this tag; repeat it to require "
@@ -102,7 +127,7 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         segment = segment_or_422(tags=tag, stage=stage, min_fit=min_fit, owner=owner)
         out = []
         for (pid,) in conn.execute("SELECT id FROM partners ORDER BY name").fetchall():
-            rec = partner_or_404(conn, pid)
+            rec = load_partner(conn, pid)
             item = {"id": pid, "name": rec["name"], "category": rec["category"],
                     "tags": rec["tags"], "stage": current_stage(conn, pid),
                     "fit_score": score(rec, rule).total}
@@ -120,21 +145,15 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         if existing is not None:
             raise HTTPException(409, f"a partner with domain '{body.domain}' already exists: "
                                      f"id {existing['id']}, {existing['name']}")
-        rec = {
-            "partner_key": body.domain, "name": body.name, "domain": body.domain,
-            "category": body.category, "region": body.region, "audience_size": body.audience_size,
-            "has_partner_program": int(body.has_partner_program), "warm_intro": int(body.warm_intro),
-            "owner": body.owner, "created_on": body.created_on.isoformat(),
-        }
         try:
-            pid = insert_partner(conn, rec, body.tags)
+            pid = insert_partner(conn, partner_record(body), body.tags)
         except sqlite3.IntegrityError:  # another request added the same domain in between
             raise HTTPException(409, f"a partner with domain '{body.domain}' already exists") from None
         conn.commit()
         return detail(conn, pid)
 
     @app.post("/partners/{partner_id}/contacts", status_code=201, summary="Log a contact with a partner",
-              responses={**not_found,
+              responses={**NOT_FOUND,
                          409: {"model": Problem, "description": "The same contact is already logged"}})
     def log_contact(partner_id: int, body: NewContact,
                     conn: sqlite3.Connection = Depends(get_conn)) -> LoggedContact:
@@ -151,7 +170,7 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         return LoggedContact(id=cid, partner_id=partner_id, contacted_on=body.contacted_on,
                              channel=body.channel, direction=body.direction, summary=body.summary)
 
-    @app.post("/partners/{partner_id}/tags", summary="Add tags to a partner", responses=not_found)
+    @app.post("/partners/{partner_id}/tags", summary="Add tags to a partner", responses=NOT_FOUND)
     def add_tags(partner_id: int, body: NewTags, conn: sqlite3.Connection = Depends(get_conn)) -> PartnerDetail:
         """Returns the partner with its new tag list and fit score, since scoring tags
         (fintech, students, founders, b2b) change the score."""
@@ -177,12 +196,12 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         return detail(conn, partner_id)
 
     @app.get("/partners/{partner_id}", summary="One partner: record, fit breakdown, stage history, contacts",
-             responses=not_found)
+             responses=NOT_FOUND)
     def get_partner(partner_id: int, conn: sqlite3.Connection = Depends(get_conn)) -> PartnerDetail:
         return detail(conn, partner_id)
 
     @app.post("/partners/{partner_id}/stage", summary="Move a partner to a new stage",
-              responses={**not_found,
+              responses={**NOT_FOUND,
                          409: {"model": Problem, "description": "The move breaks a pipeline rule"}})
     def move_stage(partner_id: int, body: StageMove,
                    conn: sqlite3.Connection = Depends(get_conn)) -> StageMoveResult:
@@ -194,10 +213,6 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         conn.commit()
         return {"id": partner_id, "stage": current_stage(conn, partner_id), "history": history(conn, partner_id)}
 
-    task_responses = {**not_found,
-                      409: {"model": Problem, "description": "The partner is not in the queue that day, "
-                                                             "or the date is before its last action"}}
-
     def act(conn, partner_id: int, action: str, on: date, until: date | None, note: str) -> dict:
         partner_or_404(conn, partner_id)
         try:
@@ -207,14 +222,14 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         conn.commit()
         return out
 
-    @app.post("/partners/{partner_id}/followup/done", status_code=201, responses=task_responses,
+    @app.post("/partners/{partner_id}/followup/done", status_code=201, responses=TASK_REFUSED,
               summary="Mark a partner's follow-up done")
     def mark_done(partner_id: int, body: MarkDone, conn: sqlite3.Connection = Depends(get_conn)) -> TaskAction:
         """The item leaves the queue and stays out until the next contact or stage move is
         recorded; the queue then works out the next due date from that."""
         return act(conn, partner_id, "done", body.on, None, body.note)
 
-    @app.post("/partners/{partner_id}/followup/snooze", status_code=201, responses=task_responses,
+    @app.post("/partners/{partner_id}/followup/snooze", status_code=201, responses=TASK_REFUSED,
               summary="Snooze a partner's follow-up to a later date")
     def snooze(partner_id: int, body: Snooze, conn: sqlite3.Connection = Depends(get_conn)) -> TaskAction:
         """The item leaves the queue until `until` (the next business day if that is a weekend
@@ -222,13 +237,13 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         snooze, because the item it was set on has changed."""
         return act(conn, partner_id, "snoozed", body.on, body.until, body.note)
 
-    @app.get("/partners/{partner_id}/followup/history", responses=not_found,
+    @app.get("/partners/{partner_id}/followup/history", responses=NOT_FOUND,
              summary="Every done and snooze action for a partner, oldest first")
     def followup_history(partner_id: int, conn: sqlite3.Connection = Depends(get_conn)) -> list[TaskAction]:
         partner_or_404(conn, partner_id)
         return task_history(conn, partner_id, config)
 
-    @app.get("/followups", summary="Who is due for a follow-up, and why", responses=bad_filter)
+    @app.get("/followups", summary="Who is due for a follow-up, and why", responses=BAD_FILTER)
     def followups(
         as_of: date = Query(default_factory=date.today, examples=["2026-12-04"],
                             description="Day to build the queue for (YYYY-MM-DD). Defaults to today."),
