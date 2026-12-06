@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "partner-followup"
-version = "0.1.0"
+version = "1.0.0"
 description = "A CRM-lite for partnership outreach: fit scores, pipeline stages, follow-up queue and honest pipeline metrics."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -3,7 +3,8 @@
 The first session built the foundation on `main`: schema, fit score, pipeline rules,
 follow-up queue, CSV import, the API and CLI, the BPI 2017 fetch script with a cached
 sample, tests and CI. Everything below is built one pull request per item, in this
-order, each with its own tests.
+order, each with its own tests. All twenty are done and shipped as version 1.0.0 on
+2026-12-06; later work starts from the Next steps section of the README.
 
 ## Standing rules (do not remove)
 
@@ -60,4 +61,5 @@ order, each with its own tests.
     under Unreleased, checked against pyproject and git history by `tests/test_changelog.py`)
 19. "What I learned" and "Next steps" in the README (done: both sections after Limitations,
     every number and code claim checked by `tests/test_readme_lessons.py`)
-20. Release v1.0.0
+20. Release v1.0.0 (done: version 1.0.0 in pyproject and the package, dated 1.0.0 heading in
+    CHANGELOG.md, docs/RELEASE_NOTES.md, checked by `tests/test_release_notes.py`)
