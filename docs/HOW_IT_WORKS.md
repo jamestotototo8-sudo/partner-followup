@@ -576,6 +576,48 @@ cells worked out by hand, for example Kestrel Launch Lab in the first row: last 
 Wednesday 11 November, five business days later is 18 November, and 11 business days
 late on 4 December because Thanksgiving is skipped.
 
+## 13. The daily job, and why it counts its rows
+
+A report is only as good as the data that went into it. If ten rows of a spreadsheet
+silently fail to load, the follow-up list looks complete and is not. So the daily job
+works like a careful clerk: it counts what came in, counts what went into the
+database, and refuses to hand out the report if the two do not match.
+
+It runs five steps, always in this order:
+
+1. **Extract.** Copy the three spreadsheets (partners, stage moves, contacts), count
+   their rows with a simple reader that knows nothing about partners, and take a
+   fingerprint (SHA-256) of each file, so the digest says exactly which files it read.
+2. **Load.** Put the copies into a brand-new, empty database using the normal import,
+   which rejects bad rows with a reason.
+3. **Transform.** Build the follow-up list and the pipeline numbers, both versions.
+4. **Check.** For every file: rows in the file = rows loaded + rows merged + rows
+   rejected. "Merged" means a row that repeats one already loaded (the same partner
+   twice, say). Then: rows in the database table = rows reported loaded.
+5. **Publish.** Only if every check passed: write the digest and the files.
+
+On the demo data the check reads: partners 12 = 12 + 0 + 0, stage moves 46 = 46 + 0 + 0,
+contacts 25 = 25 + 0 + 0. In a test, one partner row is added twice and one with a bad
+web address: 14 = 12 loaded + 1 merged + 1 rejected, which still adds up, so the job
+publishes and lists the rejected row. In another test the loader is made to drop the
+last contact without saying so: 25 rows in the file, only 24 accounted for, so the job
+stops, publishes nothing and writes a short "checks failed" note instead.
+
+Two design choices worth explaining:
+
+- **A rejected row does not stop the job; a missing row does.** A rejected row is known
+  and explained, so the report can still go out with it listed. A row that vanished is
+  unknown, so nothing built from the data can be trusted.
+- **Same inputs, same bytes.** The output contains no clock time and lists rows in a
+  fixed order; even the Excel file, which normally records when it was saved, is
+  stamped with the report date instead. So running the job twice for 4 December gives
+  identical files, and if the files change, the data changed. That makes re-running a
+  failed job safe and makes any difference easy to explain.
+
+The output for 4 December lands in `runs/2026-12-04/`: `digest.md` (the readable
+summary), `followups.csv`, `conversion.csv`, `time_in_stage.csv`, `reconciliation.csv`,
+`rejected_rows.csv` and `pipeline.xlsx` (the weekly workbook's two sheets).
+
 ## Questions you might be asked
 
 **What are the codes 404, 409 and 422?** Standard web answers: 404 means the thing
@@ -640,6 +682,15 @@ for anyone who wants the size of the gap too.
 once, by the tested code, so the sheet and the API always agree. Formulas copied into a
 sheet can be edited or broken by accident, and then two versions of "conversion" would
 be in circulation, which is the problem this project is meant to fix.
+
+**Why load into a fresh database every day instead of updating one?** A fresh load
+means the day's report depends only on the day's files, so the counts can be checked
+exactly: every row in the table must have come from this run. Updating a database that
+already holds yesterday's rows would mix the two and hide a missing row.
+
+**Why not just publish and fix problems later?** Because people act on the follow-up
+list. A list with a partner silently missing is worse than no list, since nobody knows
+to look for the gap. Stopping is visible; a quiet gap is not.
 
 **Does it email partners?** No. There is a test that fails if any mail-sending code or
 library is ever added.

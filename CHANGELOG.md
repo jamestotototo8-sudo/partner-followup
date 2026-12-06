@@ -74,3 +74,12 @@ All notable changes to this project are listed here.
   and a `Pipeline metrics` sheet (the side-by-side tables and the response rate). Text
   that starts with `=` is stored as text, not a formula, and on the invented demo data
   each sheet is labelled illustrative only.
+- New `daily` command runs the daily job for a report date: it copies partners.csv, stages.csv
+  and contacts.csv, loads them into a fresh database, builds the follow-up queue and the
+  pipeline metrics, and checks that every source row is loaded, merged into a repeat or
+  rejected, and that each table holds exactly the rows reported loaded. Only if every check
+  passes does it publish `runs/<date>/`: `digest.md`, `followups.csv`, `conversion.csv`,
+  `time_in_stage.csv`, `reconciliation.csv`, `rejected_rows.csv` and `pipeline.xlsx`. A failed
+  check publishes nothing, keeps any earlier folder for that date, writes
+  `runs/<date>.failed.md` and exits with status 1. Two runs for the same date give
+  byte-identical files.

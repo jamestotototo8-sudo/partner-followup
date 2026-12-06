@@ -10,7 +10,9 @@ versions (matured cohorts and Kaplan-Meier) are built, and the real BPI 2017 log
 mapped onto pipeline stages so the same metric code runs on it. The replay benchmark
 that scores both versions against later outcomes has been run on the committed
 651-application sample and on all 31,509 applications (results below). Both versions
-are served side by side by `GET /metrics` and written to a weekly Excel workbook; see
+are served side by side by `GET /metrics` and written to a weekly Excel workbook, and a
+daily job loads the CSVs into a fresh database, reconciles row counts and publishes a
+digest only when they add up; see
 [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
 ![The /docs page after running GET /followups for 4 December 2026 on the invented demo data](docs/followups_docs.png)
@@ -115,6 +117,20 @@ a shared spreadsheet. Three things go wrong:
   Text cells are always stored as text, so a partner name starting with `=` cannot run
   as a formula. When every partner's domain ends in `.example`, as in the invented demo
   data, the second row of each sheet says the figures are illustrative only.
+- **A daily job that checks its own row counts.** `python -m partner_followup daily
+  --as-of 2026-12-04` runs five steps in order. *Extract*: copy partners.csv, stages.csv
+  and contacts.csv, count their rows with a plain CSV reader (not the importer) and take a
+  SHA-256 fingerprint of each. *Load*: import the copies into a fresh, empty database with
+  the usual row checks. *Transform*: build the follow-up queue and the side-by-side
+  metrics. *Check*: for each file, source rows must equal loaded + merged (a repeat of a
+  row already loaded) + rejected, and the table must hold exactly the rows reported
+  loaded. *Publish*: only if every check passed, write `runs/<date>/` with `digest.md`,
+  `followups.csv`, `conversion.csv`, `time_in_stage.csv`, `reconciliation.csv`,
+  `rejected_rows.csv` and `pipeline.xlsx`, built in a temporary folder and renamed into
+  place. A failed check publishes nothing, leaves any earlier folder for that date as it
+  was, writes `runs/<date>.failed.md` and exits with status 1. Nothing in the output
+  depends on the clock: the workbook's zip timestamps and "modified" date are set to the
+  report date, so two runs for the same date give byte-identical files.
 - **Real data for the metric test.** No public dataset holds real partnership
   pipelines, so the metric code will be checked on the BPI Challenge 2017 loan
   application log: real, anonymised, timestamped stage histories. That log is loan
@@ -156,7 +172,7 @@ flowchart LR
     FIT --> FU
     FU --> API["FastAPI<br/>/partners /followups<br/>/docs page"]
     API -->|add partner, log contact| IMP
-    FU --> CLI["CLI<br/>seed, export, followups,<br/>metrics, weekly, serve"]
+    FU --> CLI["CLI<br/>seed, export, followups,<br/>metrics, weekly, daily, serve"]
     DB --> MET["metric views<br/>stage_spells, stage_conversion,<br/>stage_time, response_rate"]
     MET --> CLI
     MET --> CEN["censoring<br/>matured cohorts,<br/>Kaplan-Meier"]
@@ -168,6 +184,12 @@ flowchart LR
     FU --> WB
     WB --> API
     WB --> CLI
+    CSV --> JOB["daily_job<br/>extract, load, transform,<br/>check, publish"]
+    JOB -->|fresh database| IMP
+    CMP --> JOB
+    FU --> JOB
+    WB --> JOB
+    JOB -->|only if row counts reconcile| RUNS["runs/date/<br/>digest.md, CSVs,<br/>pipeline.xlsx"]
     DB --> EXP["export<br/>import-format CSV,<br/>formula cells quoted"]
     EXP -->|edit in a sheet, import again| CSV
     PIPE --> API
@@ -199,11 +221,12 @@ flowchart LR
 | `censoring.py` | Matured-cohort conversion and Kaplan-Meier time in stage as of a date, in plain Python |
 | `compare.py` | Join the naive and censoring-aware figures into one row per step and per stage, for `GET /metrics` and the workbook |
 | `workbook.py` | Build the weekly Excel workbook with openpyxl: follow-up queue and pipeline metrics sheets |
+| `daily_job.py` | The daily job: copy and count the CSVs, load a fresh database, build the queue and metrics, reconcile row counts, publish the digest and artifacts only if every check passes |
 | `bpi.py` | Parse the BPI 2017 log, load the extract, freeze it at a cutoff |
 | `bpi_stages.py` | Map BPI application statuses onto ordered stages ending won, lost or open, and load them for the metric code |
 | `replay.py` | Freeze the log at each cutoff, compute naive and censoring-aware estimates from what is left, score them against the full log |
 | `api.py` | HTTP endpoints with typed request and response models; the OpenAPI `/docs` page is the interface |
-| `cli.py` | `seed`, `export`, `followups`, `metrics`, `weekly`, `bpi-stages`, `serve` |
+| `cli.py` | `seed`, `export`, `followups`, `metrics`, `weekly`, `daily`, `bpi-stages`, `serve` |
 
 ## Results
 
@@ -307,6 +330,25 @@ responded, entered 9, moved on 5, still in stage 3, naive 55.6%, matured 6, move
 within 30 days 4, censoring-aware 66.7%; for time in contacted, naive median 6 and mean
 9.5 over 6 finished stays, Kaplan-Meier median 11 over all 9 stays, 3 of them censored.
 `GET /metrics?as_of=2026-12-04` returns the same figures as JSON (`tests/test_api_metrics.py`).
+
+**Daily job on the same demo data, illustrative only**
+(`python -m partner_followup daily --as-of 2026-12-04 --out runs1`, then again with
+`--out runs2`, then `diff -r runs1/2026-12-04 runs2/2026-12-04`, which printed nothing):
+
+| File | Source rows | Loaded | Merged | Rejected | Rows in table | Result |
+|---|---|---|---|---|---|---|
+| partners.csv | 12 | 12 | 0 | 0 | 12 (partners) | ok |
+| stages.csv | 46 | 46 | 0 | 0 | 46 (stage_events) | ok |
+| contacts.csv | 25 | 25 | 0 | 0 | 25 (contacts) | ok |
+
+Both runs published the same seven files, byte for byte, with the 8 follow-ups and the
+metrics above. With the `channel` column deleted from a copy of contacts.csv, the same
+command printed `contacts.csv: 25 source rows = 0 loaded + 0 merged + 0 rejected; 0 in
+contacts: fail`, wrote `runs1/2026-12-04.failed.md`, exited with status 1 and left the
+earlier `runs1/2026-12-04/` folder unchanged. `tests/test_daily_job.py` checks these
+cases, a file with one repeated and one rejected partner (14 source rows = 12 + 1 + 1),
+and an importer that silently drops the last contact (25 source rows, 24 accounted for,
+nothing published).
 
 On the ten-partner test history frozen on its last date (17 April), the Kaplan-Meier
 medians are identified 6, researched 6.5, contacted 8, responded 8.5, meeting 11.5,
@@ -428,6 +470,7 @@ python -m partner_followup followups --db demo.db --as-of 2026-12-04
 python -m partner_followup export --db demo.db --folder sheet   # partners.csv, stages.csv, contacts.csv
 python -m partner_followup metrics --db demo.db --as-of 2026-12-04   # naive and censoring-aware metrics (--window, --json)
 python -m partner_followup weekly --db demo.db --as-of 2026-12-04    # weekly-2026-12-04.xlsx: follow-ups and metrics sheets
+python -m partner_followup daily --as-of 2026-12-04   # daily job: runs/2026-12-04/ digest and artifacts, if counts reconcile
 python -m partner_followup bpi-stages                 # BPI 2017 sample mapped onto stages, same metrics
 python scripts/replay.py                              # replay benchmark on the sample, writes results/
 python scripts/fetch_bpi2017.py                       # download the full log (about 30 MB) and extract it
@@ -458,7 +501,7 @@ A partner added through the API has no stage yet; record `identified` with
 `POST /partners/{id}/stage` to put it in the pipeline.
 
 To use your own cadence or holidays, copy `src/partner_followup/followups.toml`, edit
-it, and pass `--followups-config path/to/file.toml` to `followups`, `weekly` or `serve`.
+it, and pass `--followups-config path/to/file.toml` to `followups`, `weekly`, `daily` or `serve`.
 
 Optional:
 
@@ -495,6 +538,14 @@ pip install playwright && python scripts/screenshot_docs.py   # re-take the scre
 - The weekly workbook is a snapshot written by openpyxl with plain values, not formulas
   or charts; editing it changes nothing in the database, and it is not read back in.
   Making it every week is up to a person or a scheduler; the app does not send it.
+- The daily job's checks are about row counts: they catch rows that went missing or were
+  counted twice between the file and the database, not wrong values in rows that loaded.
+  Rejected rows do not stop the publish; they are listed in the digest and
+  `rejected_rows.csv` for a person to fix in the sheet. It is run by hand or by a
+  scheduler; it has no schedule of its own yet.
+- "Byte-identical" holds for the same code and library versions. The CSV and markdown
+  files depend only on the data, but a different openpyxl or zlib version may compress
+  the workbook differently.
 - The censoring-aware figures need a choice of window. A longer window counts fewer,
   older partners; a shorter one misses conversions that take longer than the window.
   30 days is a default, not a finding.
