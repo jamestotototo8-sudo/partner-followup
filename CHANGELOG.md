@@ -107,6 +107,13 @@ The package version is still 0.1.0; these changes are planned to ship as 1.0.0
 - This changelog lists every version and every merged pull request, and
   `tests/test_changelog.py` checks it against `pyproject.toml` and the git history.
   (issue #18)
+- The README has two new sections: "What I learned" (why snapshot pipeline metrics
+  are biased and how censoring corrects them, append-only history, safe CSV and Excel
+  handling, the self-checking daily job, the BPI mapping) and "Next steps" (multi-user
+  access, calendar integration, learning fit-score weights once real outcomes exist,
+  correcting a stage move without editing history, testing other replay windows).
+  `tests/test_readme_lessons.py` re-derives every number in them from the code.
+  (issue #19)
 
 ### Changed
 
