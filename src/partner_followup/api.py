@@ -23,8 +23,8 @@ from .db import connect
 from .export import to_csv
 from .fit_score import load_rule, score
 from .followups import load_config, queue
-from .importer import (CHANNELS, DIRECTIONS, RowError, clean_audience, clean_channel, clean_date,
-                       clean_direction, clean_domain, clean_flag, clean_tags, clean_text,
+from .importer import (CHANNELS, DIRECTIONS, SQLITE_MAX_INT, RowError, clean_audience,
+                       clean_channel, clean_date, clean_direction, clean_domain, clean_flag, clean_tags, clean_text,
                        find_partner, insert_contact, insert_partner)
 from .pipeline import STAGES, IllegalTransition, current_stage, history, move
 from .segments import BadFilter, Segment, normalise
@@ -460,7 +460,9 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
             conn.close()
 
     def partner_or_404(conn, partner_id: int) -> dict:
-        row = conn.execute("SELECT * FROM partners WHERE id = ?", (partner_id,)).fetchone()
+        # An id SQLite cannot hold cannot be on file; asking would raise OverflowError.
+        row = None if abs(partner_id) > SQLITE_MAX_INT else conn.execute(
+            "SELECT * FROM partners WHERE id = ?", (partner_id,)).fetchone()
         if row is None:
             raise HTTPException(404, f"no partner with id {partner_id}")
         rec = dict(row)

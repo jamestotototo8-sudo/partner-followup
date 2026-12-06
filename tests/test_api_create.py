@@ -200,3 +200,19 @@ def test_audience_too_large_to_store_is_422_not_500(client):
     assert r.status_code == 422
     assert "audience_size 9223372036854775808 is too large to store" in _messages(r)["audience_size"]
     assert len(client.get("/partners").json()) == 12
+
+
+@pytest.mark.parametrize("partner_id", [2**63, -(2**63) - 1])
+def test_partner_id_too_large_for_sqlite_is_404_not_500(tmp_path, partner_id):
+    db = tmp_path / "demo.db"
+    assert main(["seed", "--db", str(db), "--folder", str(DEMO)]) == 0
+    client = TestClient(create_app(db), raise_server_exceptions=False)
+    note = {"on": "2026-12-04", "note": "checked"}
+    for r in [client.get(f"/partners/{partner_id}"),
+              client.get(f"/partners/{partner_id}/followup/history"),
+              client.post(f"/partners/{partner_id}/followup/done", json=note),
+              client.post(f"/partners/{partner_id}/contacts",
+                          json={"contacted_on": "2026-12-04", "channel": "email",
+                                "direction": "out", "summary": "hello"})]:
+        assert r.status_code == 404, (r.request.url, r.status_code)
+        assert r.json()["detail"] == f"no partner with id {partner_id}"
