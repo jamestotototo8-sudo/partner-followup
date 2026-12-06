@@ -4,13 +4,18 @@ All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the version numbers follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). The version in
 `pyproject.toml` and `src/partner_followup/__init__.py` is the latest heading with a
-number. Each line under [Unreleased] names the pull request that added it.
+number. Each line under [Unreleased] and [1.0.0] names the pull request (or the
+issue) that added it.
 
 ## [Unreleased]
 
-Merged on `main` since 0.1.0, in pull requests #21 to #37 (all merged on 2026-12-05).
-The package version is still 0.1.0; these changes are planned to ship as 1.0.0
-(roadmap item 20).
+Nothing yet.
+
+## [1.0.0] - 2026-12-06
+
+Everything merged on `main` since 0.1.0: pull requests #21 to #37 (merged on
+2026-12-05) and the changelog, README lessons and release work (issues #18 to #20,
+merged on 2026-12-06). Release notes: [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md).
 
 ### Added
 
@@ -115,8 +120,14 @@ The package version is still 0.1.0; these changes are planned to ship as 1.0.0
   `tests/test_readme_lessons.py` re-derives every number in them from the code.
   (issue #19)
 
+- Release notes for 1.0.0 in `docs/RELEASE_NOTES.md`: what the release contains, the
+  results it ships with and the commands that reproduce them. (issue #20)
+
 ### Changed
 
+- The package version is 1.0.0 in `pyproject.toml` and `src/partner_followup/__init__.py`,
+  so the `/docs` page and `/openapi.json` report 1.0.0. The README status line,
+  docs/HOW_IT_WORKS.md and docs/ROADMAP.md now describe the released state. (issue #20)
 - The `/docs` page shows real field names and worked examples for every endpoint
   instead of `additionalProp1`. (#22)
 - `GET /partners/{id}` now includes each contact's `id`, returns `has_partner_program`
@@ -170,5 +181,6 @@ The foundation, committed straight to `main` before any pull request.
 - README, docs/DESIGN.md, docs/HOW_IT_WORKS.md, docs/ROADMAP.md and a screenshot of
   the `/docs` page (`scripts/screenshot_docs.py`).
 
-[Unreleased]: https://github.com/jamestotototo8-sudo/partner-followup/compare/b1ef5d1...HEAD
+[Unreleased]: https://github.com/jamestotototo8-sudo/partner-followup/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/jamestotototo8-sudo/partner-followup/compare/b1ef5d1...v1.0.0
 [0.1.0]: https://github.com/jamestotototo8-sudo/partner-followup/tree/b1ef5d1

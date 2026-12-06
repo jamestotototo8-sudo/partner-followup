@@ -416,9 +416,9 @@ to see the full survival table behind each median.
 
 ## 10. The real data, and why it is loan applications
 
-The next part of the project (see the roadmap) is about correcting pipeline numbers
-such as "what share of contacted partners end up won" and "how long does a partner sit
-in each stage". These are easy to get wrong in a specific way.
+Sections 9 and 11 are about correcting pipeline numbers such as "what share of
+contacted partners end up won" and "how long does a partner sit in each stage". These
+are easy to get wrong in a specific way.
 
 Suppose you count, today, how many partners contacted last week have been won. Almost
 none, because most of them have not had time to decide. The partners still open are
@@ -431,8 +431,8 @@ To check which estimate is closer to the truth, you need a pipeline whose ending
 already know. No public dataset holds real partnership pipelines, so the project uses
 a real, public, anonymised log of 31,509 loan applications (BPI Challenge 2017). Each
 application moves through stages and ends paid out, denied or cancelled, like a deal.
-Section 11 pretends it is an earlier date, hide everything after that date,
-compute both estimates, then compare them with what really happened. This tests the
+Section 11 pretends it is an earlier date, hides everything after that date,
+computes both estimates, then compares them with what really happened. This tests the
 arithmetic; it says nothing about how partnerships themselves behave, and the README
 says so.
 
@@ -726,25 +726,52 @@ the tool rather than someone reading the code. It follows a common layout called
 changes sorted into *Added* (new things), *Changed* (things that now work differently)
 and *Fixed* (things that were wrong).
 
-There are two headings today:
+There are three headings today, newest first:
 
+- **Unreleased** is where the next change will be written down. It is empty ("Nothing
+  yet.") because everything so far went into 1.0.0, and it has no date because nothing
+  in it has been released.
+- **1.0.0, 6 December 2026** is the release: everything merged since the foundation,
+  pull requests #21 to #37 and the work on issues #18 to #20. Each line ends with the
+  number of the pull request (or issue) that added it, so a reader can open it and see
+  the exact change. 1.0.0 is also the version written in `pyproject.toml`, the file that
+  tells Python what the package is called and which version it is, and the version
+  the `/docs` page shows.
 - **0.1.0, 5 December 2026** is the foundation: the database, fit score, pipeline
   rules, follow-up queue, CSV import, API and the BPI download script, committed before
-  any pull request. 0.1.0 is also the version written in `pyproject.toml`, the file
-  that tells Python what the package is called and which version it is.
-- **Unreleased** is everything merged since then, pull requests #21 to #37. Each line
-  ends with the number of the pull request that added it, so a reader can open that
-  pull request and see the exact change. It has no date because it has not been
-  released yet; the roadmap plans that release as 1.0.0.
+  any pull request.
 
 The version number has three parts, major.minor.patch. A version below 1.0 says
 "still taking shape"; 1.0.0 says "the main features are in and their behaviour is
 settled". The version heading moves only when a release is made, not with every merge.
 
 A test (`tests/test_changelog.py`) keeps this honest: the newest numbered heading must
-match the version in `pyproject.toml`, every line under Unreleased must name its pull
-request, and, when the full git history is available, every merged pull request in
-git must appear and the 0.1.0 date must be the date of the last foundation commit.
+match the version in `pyproject.toml`, every line since 0.1.0 must name its pull
+request or issue, and, when the full git history is available, every merged pull
+request in git must appear, the 0.1.0 date must be the date of the last foundation
+commit and the 1.0.0 date the day the version was set to 1.0.0.
+
+### The 1.0.0 release
+
+Moving from "Unreleased" to "1.0.0" is a promise: the features on the roadmap are all
+in, and anyone who uses them can expect them to keep working the same way. Making the
+release took four steps:
+
+1. **Check everything still holds.** All tests run, the replay is run again on the
+   sample and on the full loan log, and the output must equal the committed results
+   files exactly. The daily job is run twice for the same date and the two folders must
+   be identical.
+2. **Change the version number** in `pyproject.toml` and in the package, so the
+   `/docs` page says 1.0.0.
+3. **Date the changelog.** The lines under Unreleased move under a `1.0.0` heading
+   with the day of the release.
+4. **Write release notes** (`docs/RELEASE_NOTES.md`): a one-page summary for someone
+   who will not read every changelog line, with the headline results and the command
+   behind each. A test (`tests/test_release_notes.py`) reads each figure back from
+   the same command or file, so the notes cannot drift from the code.
+
+After the pull request is merged, the merge commit on `main` gets the tag `v1.0.0`,
+which is what the 1.0.0 link at the bottom of the changelog points at.
 
 ## 18. What I learned, and what comes next
 
