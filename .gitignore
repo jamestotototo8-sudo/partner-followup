@@ -9,5 +9,7 @@ dist/
 data/raw/
 # Local databases created by the seed command.
 *.db
+# Weekly workbooks written by the weekly command.
+*.xlsx
 # Planning file read by the publishing tool, not part of the project.
 .jobmax_issues.json

@@ -65,3 +65,12 @@ All notable changes to this project are listed here.
   `results/replay_full.json` and `results/replay_full.md`, and the README Results section
   shows the sample and full-log tables side by side, with the commands, the run date and
   what the comparison does and does not show.
+- New `GET /metrics` returns stage conversion and time in stage with the naive and the
+  censoring-aware figure side by side for each step and stage, plus the response rate;
+  `as_of` and `window` work as on the `metrics` command, and a window below 1 is refused
+  with a 422.
+- New `weekly` command and `GET /export/weekly.xlsx` write an Excel workbook (openpyxl,
+  now a dependency) with a `Follow-ups` sheet (the queue for the report date, with owner)
+  and a `Pipeline metrics` sheet (the side-by-side tables and the response rate). Text
+  that starts with `=` is stored as text, not a formula, and on the invented demo data
+  each sheet is labelled illustrative only.

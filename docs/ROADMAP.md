@@ -44,7 +44,8 @@ order, each with its own tests.
     `scripts/replay.py`, results for the sample in `results/replay_sample.md`)
 11. Run the replay on the full BPI 2017 log and report results (done: `results/replay_full.md`,
     sample and full-log tables in the README, checked by `tests/test_replay_full.py`)
-12. Metrics endpoints and a weekly Excel export (openpyxl)
+12. Metrics endpoints and a weekly Excel export (openpyxl) (done: `GET /metrics`, `compare.py`,
+    `workbook.py`, the `weekly` command and `GET /export/weekly.xlsx`)
 13. Daily job: extract, load, transform, check, publish, with row reconciliation
 14. Scheduled GitHub Actions run of the daily job on the demo data
 15. Screenshots of the run summary and the replay table
