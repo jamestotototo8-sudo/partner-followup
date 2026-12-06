@@ -166,78 +166,155 @@ a shared spreadsheet. Three things go wrong:
 
 ## Architecture
 
+Two inputs feed the project. The partner CSVs (invented demo data, or a team's own
+exported sheet) are the CRM; the BPI 2017 log (real loan applications) is only used to
+test the metric code. Every box named after a file in `src/partner_followup/` is that
+module, and every arrow between two modules is an import: it points from the module
+that is used to the module that uses it. The only other arrows between modules touch
+`db`, because data passes through the SQLite database rather than through an import.
+`tests/test_architecture.py` checks both rules against the code, so the picture cannot
+quietly drift away from it.
+
 ```mermaid
-flowchart LR
-    subgraph inputs
-        CSV["partners.csv<br/>stages.csv<br/>contacts.csv"]
-        BPI["BPI 2017 log<br/>(4TU, real)"]
+flowchart TB
+    subgraph inputs["Inputs"]
+        CSV["partners.csv, stages.csv, contacts.csv<br/>(invented demo data or an exported sheet)"]
+        CONF["fit_score.toml, followups.toml<br/>(points rule, waits, holidays)"]
+        LOG["BPI 2017 event log<br/>(real loan applications, 4TU)"]
     end
-    CSV --> IMP["importer<br/>row checks, rejections"]
-    IMP --> DB[("SQLite<br/>partners, tags, contacts,<br/>append-only stage_events<br/>and followup_tasks")]
-    PIPE["pipeline<br/>allowed moves"] --> DB
-    RULE["fit_score.toml"] --> FIT["fit_score<br/>points + reasons"]
-    WAITS["followups.toml<br/>waits + holidays"] --> FU
-    DB --> FU["followups<br/>business-day rules"]
-    FIT --> FU
-    FU --> API["FastAPI<br/>/partners /followups<br/>/docs page"]
-    API -->|add partner, log contact| IMP
-    FU --> CLI["CLI<br/>seed, export, followups,<br/>metrics, weekly, daily, serve"]
-    DB --> MET["metric views<br/>stage_spells, stage_conversion,<br/>stage_time, response_rate"]
-    MET --> CLI
-    MET --> CEN["censoring<br/>matured cohorts,<br/>Kaplan-Meier"]
-    CEN --> CLI
-    MET --> CMP["compare<br/>naive and censoring-aware<br/>side by side"]
-    CEN --> CMP
-    CMP --> API
-    CMP --> WB["workbook (openpyxl)<br/>Follow-ups and<br/>Pipeline metrics sheets"]
-    FU --> WB
-    WB --> API
-    WB --> CLI
-    CSV --> JOB["daily_job<br/>extract, load, transform,<br/>check, publish"]
-    JOB -->|fresh database| IMP
-    CMP --> JOB
-    FU --> JOB
-    WB --> JOB
-    JOB -->|only if row counts reconcile| RUNS["runs/date/<br/>digest.md, CSVs,<br/>pipeline.xlsx"]
-    RUNS --> GHA["daily.yml (GitHub Actions)<br/>run summary + artifact"]
-    DB --> EXP["export<br/>import-format CSV,<br/>formula cells quoted"]
-    EXP -->|edit in a sheet, import again| CSV
-    PIPE --> API
-    API -->|done, snooze| TASKS["tasks<br/>queue-item actions"]
-    TASKS --> DB
-    BPI --> FETCH["scripts/fetch_bpi2017.py<br/>checksum, parse, sample"]
-    FETCH --> EXT["data/extract/<br/>bpi2017_sample.csv"]
-    EXT --> BPIMOD["bpi<br/>load, freeze at cutoff"]
-    BPIMOD --> MAP["bpi_stages<br/>statuses to stages,<br/>won / lost / open"]
-    MAP -->|same stage line shape| MET
-    EXT --> REP["replay<br/>freeze at cutoffs,<br/>score against full log"]
-    FETCH --> RAW["data/raw/<br/>all application events<br/>(not committed)"]
-    RAW --> REP
-    REP --> MAP
-    REP --> RES["results/<br/>replay_sample, replay_full<br/>.json, .md"]
+
+    subgraph crm["CRM core"]
+        pipeline["pipeline<br/>stages, allowed moves"]
+        importer["importer<br/>row checks, rejections"]
+        db[("db<br/>SQLite, append-only<br/>stage_events and followup_tasks")]
+        fit_score["fit_score<br/>points with reasons"]
+        followups["followups<br/>business-day due dates"]
+        tasks["tasks<br/>done and snooze"]
+        segments["segments<br/>tag, stage, fit, owner"]
+        export["export<br/>import-format CSV,<br/>formula cells quoted"]
+    end
+
+    subgraph metrics_layer["Pipeline metrics"]
+        metrics["metrics<br/>naive SQL views"]
+        censoring["censoring<br/>matured cohorts, Kaplan-Meier"]
+        compare["compare<br/>naive and adjusted side by side"]
+        workbook["workbook<br/>Excel with openpyxl"]
+    end
+
+    subgraph replay_layer["Replay on the real log"]
+        FETCH["scripts/fetch_bpi2017.py<br/>download, checksum, parse"]
+        EXTRACT["data/extract/ sample (committed)<br/>data/raw/ full log (not committed)"]
+        bpi["bpi<br/>parse, load, freeze at a cutoff"]
+        bpi_stages["bpi_stages<br/>statuses to stages"]
+        replay["replay<br/>estimate at cutoffs, score"]
+        RSCRIPT["scripts/replay.py"]
+    end
+
+    subgraph entry["Entry points and outputs"]
+        daily_job["daily_job<br/>extract, load, transform,<br/>check, publish"]
+        api["api<br/>FastAPI, /docs page"]
+        cli["cli<br/>seed, export, followups, metrics,<br/>weekly, daily, bpi-stages, serve"]
+        main["__main__<br/>python -m partner_followup"]
+        RUNS["runs/date/<br/>digest.md, CSVs, pipeline.xlsx"]
+        GHA["daily.yml (GitHub Actions)<br/>run summary and artifact"]
+        HTTP["/docs page, JSON,<br/>CSV and xlsx downloads"]
+        RES["results/<br/>replay_sample, replay_full"]
+    end
+
+    CSV -->|rows| importer
+    importer -->|checked rows| db
+    tasks -->|done and snooze log| db
+    CONF --> fit_score
+    CONF --> followups
+    export -->|edit in a sheet, import again| CSV
+
+    pipeline --> importer & followups & segments & api
+    fit_score --> followups & api
+    followups --> tasks & workbook & daily_job & api & cli
+    importer --> export & daily_job & api & cli
+    export --> daily_job & api & cli
+    db --> daily_job & api & cli
+    tasks --> api
+    segments --> api
+
+    metrics -->|views created on connect| db
+    metrics --> censoring & compare & bpi_stages & replay & cli
+    censoring --> compare & workbook & daily_job & replay & api & cli
+    compare --> workbook & daily_job & api
+    workbook --> daily_job & api & cli
+
+    LOG --> FETCH
+    bpi -->|parser| FETCH
+    FETCH --> EXTRACT
+    EXTRACT --> RSCRIPT
+    EXTRACT -->|bpi-stages command| cli
+    bpi --> bpi_stages & replay & cli
+    bpi_stages --> replay & cli
+    replay --> RSCRIPT
+    RSCRIPT --> RES
+
+    CSV -->|copy, count, fingerprint| daily_job
+    daily_job -->|only if row counts reconcile| RUNS
+    RUNS --> GHA
+    daily_job --> cli
+    api --> HTTP
+    api -->|serve| cli
+    cli --> main
 ```
+
+### How data moves
+
+**From the CSVs to the digest.** `daily_job` copies `partners.csv`, `stages.csv` and
+`contacts.csv`, counts their rows with a plain CSV reader and fingerprints each file
+(extract). It hands the copies to `importer`, which checks every row (moves against the
+rules in `pipeline`) and writes the good ones into a fresh SQLite database made by `db`
+(load). `followups` builds the queue for the report date from the waits in
+`followups.toml` and the scores from `fit_score`; `compare` puts the naive figures from
+the `metrics` SQL views next to the matured-cohort and Kaplan-Meier figures from
+`censoring`; `workbook` writes both into an Excel file (transform). The job then checks
+that source rows equal loaded plus merged plus rejected for every file (check) and only
+then writes `runs/<date>/` with `digest.md`, the CSVs and the workbook (publish). The
+scheduled `daily.yml` workflow runs this through `cli` and shows the digest as its run
+summary.
+
+**From the CSVs to the API.** `cli seed` loads the same CSVs through `importer` into a
+database, and `cli serve` starts `api` on it. Each request reads that database: the
+follow-up queue from `followups` (narrowed by `segments`), queue actions through
+`tasks`, `GET /metrics` from `compare`, and downloads from `export` and `workbook`.
+Partners and contacts added through the API go through the same checks in `importer`,
+and stage moves through `pipeline`, so the API cannot store anything a CSV import would
+reject.
+
+**From the BPI log to the replay results.** `scripts/fetch_bpi2017.py` downloads the
+log, checks its checksum and uses the parser in `bpi` to write the committed
+651-application sample in `data/extract/` and the full extract in `data/raw/`. `replay`
+freezes the events at each cutoff with `bpi`, maps them onto stages with `bpi_stages`
+into a database that has the same `metrics` views, runs the naive and `censoring`
+estimates on it, and scores them against the full log. `scripts/replay.py` writes the
+scores to `results/`.
 
 | Module | One job |
 |---|---|
-| `db.py` | Schema; triggers make the stage history and the follow-up task log append-only |
-| `fit_score.py` | Read the rule file, score a partner, explain each point |
-| `pipeline.py` | Stages, allowed moves, required reasons, history |
-| `followups.py` | Read waits and holidays, business-day due dates, the follow-up queue |
-| `tasks.py` | Mark a queue item done or snooze it, with the rules and the history |
-| `segments.py` | The filter rule: tag, stage, minimum fit score and owner, all required to hold |
-| `importer.py` | Field checks shared with the API, row-level rejections, safe re-import |
-| `export.py` | Write the import-format CSVs, quoting cells a spreadsheet would run as formulas |
-| `metrics.py` | The naive conversion, time in stage and response rate SQL views, and a text report of them |
-| `censoring.py` | Matured-cohort conversion and Kaplan-Meier time in stage as of a date, in plain Python |
-| `compare.py` | Join the naive and censoring-aware figures into one row per step and per stage, for `GET /metrics` and the workbook |
-| `workbook.py` | Build the weekly Excel workbook with openpyxl: follow-up queue and pipeline metrics sheets |
-| `daily_job.py` | The daily job: copy and count the CSVs, load a fresh database, build the queue and metrics, reconcile row counts, publish the digest and artifacts only if every check passes |
-| `bpi.py` | Parse the BPI 2017 log, load the extract, freeze it at a cutoff |
-| `bpi_stages.py` | Map BPI application statuses onto ordered stages ending won, lost or open, and load them for the metric code |
-| `replay.py` | Freeze the log at each cutoff, compute naive and censoring-aware estimates from what is left, score them against the full log |
-| `api.py` | HTTP endpoints with typed request and response models; the OpenAPI `/docs` page is the interface |
-| `cli.py` | `seed`, `export`, `followups`, `metrics`, `weekly`, `daily`, `bpi-stages`, `serve` |
-| `.github/workflows/daily.yml` | Run `daily` on the demo data on a schedule or by hand, post the digest to the run summary, upload `runs/` |
+| `__init__.py` | Marks `partner_followup` as a package and holds its version number, which the API reports. |
+| `__main__.py` | Lets `python -m partner_followup` run the command line in `cli.py`. |
+| `db.py` | Creates the SQLite schema, with triggers that make the stage history and the follow-up task log append-only. |
+| `fit_score.py` | Reads the points rule in `fit_score.toml` and scores a partner with one line of reasoning per point. |
+| `pipeline.py` | Defines the stages and the allowed moves between them, requires a reason for lost or parked, and keeps the history. |
+| `followups.py` | Reads the waits and holidays in `followups.toml` and builds the follow-up queue with business-day due dates and a reason per item. |
+| `tasks.py` | Marks a queue item done or snoozes it to a later date, refusing actions the rules forbid and keeping every action. |
+| `segments.py` | Holds the filter rule (tag, stage, minimum fit score and owner), all of which must hold for a partner to be kept. |
+| `importer.py` | Checks CSV rows field by field (the same checks the API uses), rejects bad rows with a reason and makes re-imports safe. |
+| `export.py` | Writes the data back out in the importer's CSV format, quoting cells a spreadsheet would run as formulas. |
+| `metrics.py` | Defines the naive stage conversion, time in stage and response rate as SQL views, with a text report of them. |
+| `censoring.py` | Computes matured-cohort conversion and Kaplan-Meier time in stage as of a date, in plain Python. |
+| `compare.py` | Joins the naive and censoring-aware figures into one row per step and per stage, for `GET /metrics`, the workbook and the digest. |
+| `workbook.py` | Builds the Excel workbook with openpyxl, with a follow-up queue sheet and a pipeline metrics sheet. |
+| `daily_job.py` | Runs the daily extract, load, transform, check and publish steps and publishes the digest only if every row count reconciles. |
+| `bpi.py` | Parses the BPI 2017 log, loads the extract and freezes it at a cutoff date. |
+| `bpi_stages.py` | Maps BPI application statuses onto ordered stages ending won, lost or open and loads them for the metric code. |
+| `replay.py` | Freezes the log at each cutoff, computes naive and censoring-aware estimates from what is left and scores them against the full log. |
+| `api.py` | Serves the HTTP endpoints with typed request and response models, with the OpenAPI `/docs` page as the interface. |
+| `cli.py` | Provides the `seed`, `export`, `followups`, `metrics`, `weekly`, `daily`, `bpi-stages` and `serve` commands. |
 
 ## Results
 
