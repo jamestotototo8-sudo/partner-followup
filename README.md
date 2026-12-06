@@ -12,7 +12,8 @@ that scores both versions against later outcomes has been run on the committed
 651-application sample and on all 31,509 applications (results below). Both versions
 are served side by side by `GET /metrics` and written to a weekly Excel workbook, and a
 daily job loads the CSVs into a fresh database, reconciles row counts and publishes a
-digest only when they add up; see
+digest only when they add up. A scheduled GitHub Actions workflow runs that job on the
+demo data every day and shows the digest as the run summary; see
 [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
 ![The /docs page after running GET /followups for 4 December 2026 on the invented demo data](docs/followups_docs.png)
@@ -131,6 +132,14 @@ a shared spreadsheet. Three things go wrong:
   was, writes `runs/<date>.failed.md` and exits with status 1. Nothing in the output
   depends on the clock: the workbook's zip timestamps and "modified" date are set to the
   report date, so two runs for the same date give byte-identical files.
+- **A scheduled run with its digest on the run page.** `.github/workflows/daily.yml` runs
+  the daily job on the invented demo data every day at 06:15 UTC, and on demand from the
+  Actions tab. It uses the fixed report date 4 December 2026, so each run reads the same
+  files for the same day and should publish the same digest; a change in the summary
+  means the code or the demo data changed. `--summary "$GITHUB_STEP_SUMMARY"` appends
+  the digest (or, if a check failed, the failure report) to the run summary, and the whole
+  `runs/` folder is uploaded as an artifact. It uses no secrets, only reads the
+  repository and sends nothing. See [Reading the scheduled run](#reading-the-scheduled-run).
 - **Real data for the metric test.** No public dataset holds real partnership
   pipelines, so the metric code will be checked on the BPI Challenge 2017 loan
   application log: real, anonymised, timestamped stage histories. That log is loan
@@ -190,6 +199,7 @@ flowchart LR
     FU --> JOB
     WB --> JOB
     JOB -->|only if row counts reconcile| RUNS["runs/date/<br/>digest.md, CSVs,<br/>pipeline.xlsx"]
+    RUNS --> GHA["daily.yml (GitHub Actions)<br/>run summary + artifact"]
     DB --> EXP["export<br/>import-format CSV,<br/>formula cells quoted"]
     EXP -->|edit in a sheet, import again| CSV
     PIPE --> API
@@ -227,6 +237,7 @@ flowchart LR
 | `replay.py` | Freeze the log at each cutoff, compute naive and censoring-aware estimates from what is left, score them against the full log |
 | `api.py` | HTTP endpoints with typed request and response models; the OpenAPI `/docs` page is the interface |
 | `cli.py` | `seed`, `export`, `followups`, `metrics`, `weekly`, `daily`, `bpi-stages`, `serve` |
+| `.github/workflows/daily.yml` | Run `daily` on the demo data on a schedule or by hand, post the digest to the run summary, upload `runs/` |
 
 ## Results
 
@@ -471,6 +482,7 @@ python -m partner_followup export --db demo.db --folder sheet   # partners.csv, 
 python -m partner_followup metrics --db demo.db --as-of 2026-12-04   # naive and censoring-aware metrics (--window, --json)
 python -m partner_followup weekly --db demo.db --as-of 2026-12-04    # weekly-2026-12-04.xlsx: follow-ups and metrics sheets
 python -m partner_followup daily --as-of 2026-12-04   # daily job: runs/2026-12-04/ digest and artifacts, if counts reconcile
+python -m partner_followup daily --as-of 2026-12-04 --summary summary.md   # also append the digest to summary.md
 python -m partner_followup bpi-stages                 # BPI 2017 sample mapped onto stages, same metrics
 python scripts/replay.py                              # replay benchmark on the sample, writes results/
 python scripts/fetch_bpi2017.py                       # download the full log (about 30 MB) and extract it
@@ -502,6 +514,43 @@ A partner added through the API has no stage yet; record `identified` with
 
 To use your own cadence or holidays, copy `src/partner_followup/followups.toml`, edit
 it, and pass `--followups-config path/to/file.toml` to `followups`, `weekly`, `daily` or `serve`.
+
+### Reading the scheduled run
+
+The workflow is called **Daily job (demo data)** in the repository's Actions tab. It
+runs by itself at about 06:15 UTC each day (GitHub can start scheduled runs late, runs
+them only from the default branch, and pauses them after 60 days without activity in
+the repository). To start one by hand, open the workflow, press **Run workflow** and
+keep or change the report date (it must be written YYYY-MM-DD).
+
+Open a run and the summary page shows the digest, top to bottom:
+
+1. **Title and labels.** The report date, a line saying the data is invented and every
+   figure illustrative, and a line saying nothing is emailed.
+2. **Checks.** One row per source file: source rows, loaded, merged, rejected, rows in
+   the database table and `ok` or `fail`. On the demo data for 4 December 2026 these are
+   12 = 12 + 0 + 0 partners, 46 = 46 + 0 + 0 stage moves and 25 = 25 + 0 + 0 contacts,
+   all `ok`, and "No rows rejected."
+3. **Follow-ups due.** The queue for the report date, most overdue first: partner,
+   owner, stage, fit score, due date, business days overdue and why. On the demo data
+   there are 8, starting with Kestrel Launch Lab, due 18 November and 11 business days
+   overdue.
+4. **Pipeline.** Conversion per step and days in each stage, the naive figure next to
+   the censoring-aware one, then the response rate.
+5. **Source files and artifacts.** The SHA-256 of each file read, and the names of the
+   files in the artifact.
+
+A green run means every check passed and the digest was published. A red run whose
+summary starts with "checks failed, nothing published" means some rows were not
+accounted for; the table under it says which file and the list says which check. The
+artifact `daily-job-<date>` (kept 30 days) holds the `runs/` folder: `digest.md`,
+`followups.csv`, `conversion.csv`, `time_in_stage.csv`, `reconciliation.csv`,
+`rejected_rows.csv` and `pipeline.xlsx`, or `<date>.failed.md` after a failed check.
+
+Running the workflow's command here (`AS_OF=2026-12-04 GITHUB_STEP_SUMMARY=runs-summary.md`,
+then the workflow's `run:` line) exited 0 and wrote a 73-line, 3,803-byte summary
+identical to `runs/2026-12-04/digest.md`; `tests/test_daily_workflow.py` runs the same
+command line twice and checks both summaries match the published digest.
 
 Optional:
 
@@ -541,8 +590,10 @@ pip install playwright && python scripts/screenshot_docs.py   # re-take the scre
 - The daily job's checks are about row counts: they catch rows that went missing or were
   counted twice between the file and the database, not wrong values in rows that loaded.
   Rejected rows do not stop the publish; they are listed in the digest and
-  `rejected_rows.csv` for a person to fix in the sheet. It is run by hand or by a
-  scheduler; it has no schedule of its own yet.
+  `rejected_rows.csv` for a person to fix in the sheet.
+- The scheduled workflow only runs the invented demo data for a fixed date. It shows
+  that the job runs unattended and reports itself; it does not read a live sheet, and
+  with a fixed date the follow-up list does not move from day to day.
 - "Byte-identical" holds for the same code and library versions. The CSV and markdown
   files depend only on the data, but a different openpyxl or zlib version may compress
   the workbook differently.

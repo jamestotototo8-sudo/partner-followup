@@ -1,0 +1,49 @@
+name: Daily job (demo data)
+
+# Runs the daily job on the invented demo partners in data/demo/ and shows its
+# digest as this run's summary. The report date is fixed, so every scheduled run
+# reads the same files for the same date and publishes byte-identical output: a
+# change in the summary means the code or the demo data changed, not the clock.
+# No secrets, no email, nothing written back to the repository.
+
+on:
+  schedule:
+    - cron: "15 6 * * *"   # every day at 06:15 UTC (GitHub may start it a few minutes late)
+  workflow_dispatch:
+    inputs:
+      as_of:
+        description: "Report date, YYYY-MM-DD"
+        required: false
+        default: "2026-12-04"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-job
+  cancel-in-progress: false
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # A scheduled run has no inputs, so it falls back to the fixed date.
+      AS_OF: ${{ inputs.as_of || '2026-12-04' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -e .
+      - name: Run the daily job and post the digest to the run summary
+        run: python -m partner_followup daily --as-of "$AS_OF" --out runs --summary "$GITHUB_STEP_SUMMARY"
+      - name: Upload the digest, CSV files and workbook
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-job-${{ env.AS_OF }}
+          path: runs/
+          if-no-files-found: error
+          retention-days: 30

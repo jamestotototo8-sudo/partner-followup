@@ -48,7 +48,8 @@ order, each with its own tests.
     `workbook.py`, the `weekly` command and `GET /export/weekly.xlsx`)
 13. Daily job: extract, load, transform, check, publish, with row reconciliation (done:
     `daily_job.py`, the `daily` command, publishes `runs/<date>/` only when the counts reconcile)
-14. Scheduled GitHub Actions run of the daily job on the demo data
+14. Scheduled GitHub Actions run of the daily job on the demo data (done: `.github/workflows/daily.yml`,
+    `--summary` on the `daily` command, reading the summary explained in the README)
 15. Screenshots of the run summary and the replay table
 16. Architecture diagram covering metrics, replay and the daily job
 17. README CI badge and refreshed Results section

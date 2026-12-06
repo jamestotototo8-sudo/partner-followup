@@ -79,9 +79,15 @@ def cmd_daily(args) -> int:
     if args.window < 1:
         print("--window must be at least 1 day", file=sys.stderr)
         return 1
-    as_of = date.fromisoformat(args.as_of) if args.as_of else date.today()
+    try:
+        as_of = date.fromisoformat(args.as_of) if args.as_of else date.today()
+    except ValueError:
+        print(f"--as-of must be a date written YYYY-MM-DD, not {args.as_of!r}", file=sys.stderr)
+        return 1
     result = daily_job.run(args.source, args.out, as_of, args.window,
                            config=load_config(args.followups_config))
+    if args.summary:
+        daily_job.append_summary(result, args.summary)
     for c in result.checks:
         print(f"{c.source}: {c.source_rows} source rows = {c.loaded} loaded + {c.merged} merged + "
               f"{c.rejected} rejected; {c.in_database} in {c.table}: "
@@ -211,6 +217,9 @@ def main(argv: list[str] | None = None) -> int:
                     help="days a cohort needs to count as matured (default %(default)s)")
     dj.add_argument("--followups-config", metavar="PATH",
                     help="TOML file with waits and holidays (default: the shipped followups.toml)")
+    dj.add_argument("--summary", metavar="PATH",
+                    help="also append the digest (or, if a check failed, the failure report) to "
+                         "this markdown file, for example \"$GITHUB_STEP_SUMMARY\" in GitHub Actions")
     dj.set_defaults(func=cmd_daily)
 
     fu = sub.add_parser("followups", help="print the follow-up queue")
