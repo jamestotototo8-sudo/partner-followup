@@ -618,6 +618,40 @@ The output for 4 December lands in `runs/2026-12-04/`: `digest.md` (the readable
 summary), `followups.csv`, `conversion.csv`, `time_in_stage.csv`, `reconciliation.csv`,
 `rejected_rows.csv` and `pipeline.xlsx` (the weekly workbook's two sheets).
 
+## 14. The scheduled run, and how to read its summary
+
+A daily job is only useful if it actually runs every day without someone remembering
+to start it. GitHub Actions, the service that already runs the tests, can also start a
+job on a timetable. The file `.github/workflows/daily.yml` tells it: every day at 06:15
+UTC (and whenever someone presses "Run workflow"), take a fresh Linux machine, install
+the project, and run
+
+```
+python -m partner_followup daily --as-of 2026-12-04 --out runs --summary "$GITHUB_STEP_SUMMARY"
+```
+
+`$GITHUB_STEP_SUMMARY` is a file GitHub gives every step; whatever is written to it is
+shown on the run's page. So the digest, the same text as `runs/2026-12-04/digest.md`,
+appears right there: the row-count checks, the 8 follow-ups due on the demo data, the
+pipeline tables and the file fingerprints. The `runs/` folder with the CSVs and the
+workbook is attached to the run as a download.
+
+Three choices worth explaining:
+
+- **A fixed date, not today.** The demo data is invented and ends in early December
+  2026. With today's date the follow-up list would slowly turn into "everyone is
+  months overdue", which shows nothing. With a fixed date every run should give the
+  same digest, so if the summary ever changes, the code or the data changed, and the
+  job's "same inputs, same bytes" promise is being tested every day.
+- **No secrets, no email.** The workflow only reads the repository (`contents: read`),
+  needs no passwords or tokens, and posts nowhere except its own run page. Someone
+  copying it for a real team would point `--source` at an exported sheet; sending the
+  digest anywhere would be a separate, deliberate step.
+- **A failed check still shows up.** If the counts do not add up, the command writes the
+  "checks failed, nothing published" note to the summary instead of the digest and
+  exits with an error, so the run turns red and the reason is the first thing on the
+  page. The upload step runs anyway, so the failure note can be downloaded too.
+
 ## Questions you might be asked
 
 **What are the codes 404, 409 and 422?** Standard web answers: 404 means the thing
@@ -694,3 +728,8 @@ to look for the gap. Stopping is visible; a quiet gap is not.
 
 **Does it email partners?** No. There is a test that fails if any mail-sending code or
 library is ever added.
+
+**Why does the scheduled run use the same date every day?** So a change in its output
+means something. The demo data does not grow, so a moving date would only make every
+partner look more overdue; a fixed date turns the run into a daily check that the
+job still gives the same answer from the same files.

@@ -83,3 +83,10 @@ All notable changes to this project are listed here.
   check publishes nothing, keeps any earlier folder for that date, writes
   `runs/<date>.failed.md` and exits with status 1. Two runs for the same date give
   byte-identical files.
+- New `--summary PATH` option on the `daily` command appends the digest, or the failure
+  report when a check failed, to a markdown file; a malformed `--as-of` is now refused with
+  a message instead of a traceback.
+- New scheduled workflow `.github/workflows/daily.yml` (daily at 06:15 UTC and on demand)
+  runs the daily job on the invented demo data for 4 December 2026, shows the digest as
+  the Actions run summary and uploads `runs/` as the `daily-job-<date>` artifact. It uses
+  no secrets and only reads the repository. The README explains how to read the summary.

@@ -136,3 +136,15 @@ def test_workflow_posts_the_summary_and_uploads_the_outputs_even_on_failure():
 def test_ci_still_runs_on_push_and_pull_request():
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert re.search(r"^on:\n  push:\n  pull_request:\n", ci, re.M)
+
+
+def test_readme_explains_the_summary_with_the_figures_the_job_gives(tmp_path):
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "### Reading the scheduled run" in readme
+    assert "**Daily job (demo data)**" in readme and "name: Daily job (demo data)" in _workflow()
+    summary = tmp_path / "s.md"
+    assert main(["daily", "--out", str(tmp_path / "runs"), "--as-of", DAY,
+                 "--summary", str(summary)]) == 0
+    data = summary.read_bytes()
+    assert (data.count(b"\n"), len(data)) == (73, 3803)
+    assert "73-line, 3,803-byte summary" in readme
