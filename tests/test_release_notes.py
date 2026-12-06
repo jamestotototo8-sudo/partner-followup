@@ -104,3 +104,19 @@ def test_how_this_was_built_is_still_in_the_readme():
     assert "\n## How this was built\n" in readme
     assert "Built by Kishore Balaji with AI-assisted coding tools." in readme
     assert "reviewed, ran and can" in readme
+
+
+def test_docs_agree_on_the_released_version():
+    readme = " ".join((ROOT / "README.md").read_text(encoding="utf-8").split())
+    how = " ".join((ROOT / "docs" / "HOW_IT_WORKS.md").read_text(encoding="utf-8").split())
+    roadmap = " ".join((ROOT / "docs" / "ROADMAP.md").read_text(encoding="utf-8").split())
+    version = partner_followup.__version__
+    assert (f"Status: version {version}, released 2026-12-06 (release notes in "
+            "[docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md))") in readme
+    assert f"**{version}, 6 December 2026** is the release" in how
+    assert f"shipped as version {version} on 2026-12-06" in roadmap
+    # Nothing still describes the project as before its release.
+    for text in (readme, how, roadmap):
+        assert "v0.1.0" not in text
+        assert "plans that release" not in text
+        assert "The next part of the project" not in text

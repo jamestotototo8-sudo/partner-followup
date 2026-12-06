@@ -9,7 +9,8 @@ tags, scores how well each partner fits using a written points rule, tracks each
 partner through the outreach pipeline, and lists who needs a follow-up today and why.
 It never sends email: the follow-up queue is a to-do list for a person.
 
-Status: foundation (v0.1.0). The naive pipeline metrics and their censoring-aware
+Status: version 1.0.0, released 2026-12-06 (release notes in
+[docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)). The naive pipeline metrics and their censoring-aware
 versions (matured cohorts and Kaplan-Meier) are built, and the real BPI 2017 log is
 mapped onto pipeline stages so the same metric code runs on it. The replay benchmark
 that scores both versions against later outcomes has been run on the committed
@@ -17,9 +18,9 @@ that scores both versions against later outcomes has been run on the committed
 are served side by side by `GET /metrics` and written to a weekly Excel workbook, and a
 daily job loads the CSVs into a fresh database, reconciles row counts and publishes a
 digest only when they add up. A scheduled GitHub Actions workflow runs that job on the
-demo data every day and shows the digest as the run summary; see
-[docs/ROADMAP.md](docs/ROADMAP.md) for what comes next and
-[CHANGELOG.md](CHANGELOG.md) for what each pull request added.
+demo data every day and shows the digest as the run summary. Every item in
+[docs/ROADMAP.md](docs/ROADMAP.md) is done; what could come next is under Next steps
+below, and [CHANGELOG.md](CHANGELOG.md) lists what each pull request added.
 
 ![The /docs page after running GET /followups for 4 December 2026 on the invented demo data](docs/followups_docs.png)
 

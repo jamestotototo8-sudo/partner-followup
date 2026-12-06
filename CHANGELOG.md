@@ -126,7 +126,8 @@ merged on 2026-12-06). Release notes: [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES
 ### Changed
 
 - The package version is 1.0.0 in `pyproject.toml` and `src/partner_followup/__init__.py`,
-  so the `/docs` page and `/openapi.json` report 1.0.0. (issue #20)
+  so the `/docs` page and `/openapi.json` report 1.0.0. The README status line,
+  docs/HOW_IT_WORKS.md and docs/ROADMAP.md now describe the released state. (issue #20)
 - The `/docs` page shows real field names and worked examples for every endpoint
   instead of `additionalProp1`. (#22)
 - `GET /partners/{id}` now includes each contact's `id`, returns `has_partner_program`
