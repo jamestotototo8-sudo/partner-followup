@@ -1,0 +1,1551 @@
+{
+  "source": "bpi2017_sample.csv",
+  "window_days": 30,
+  "log_last_day": "2017-01-29",
+  "applications": 651,
+  "events": 4990,
+  "cutoffs": [
+    "2016-01-31",
+    "2016-02-29",
+    "2016-03-31",
+    "2016-04-30",
+    "2016-05-31",
+    "2016-06-30",
+    "2016-07-31",
+    "2016-08-31",
+    "2016-09-30",
+    "2016-10-31",
+    "2016-11-30",
+    "2016-12-31"
+  ],
+  "visible": [
+    {
+      "cutoff": "2016-01-31",
+      "events": 219,
+      "cases": 37
+    },
+    {
+      "cutoff": "2016-02-29",
+      "events": 576,
+      "cases": 85
+    },
+    {
+      "cutoff": "2016-03-31",
+      "events": 923,
+      "cases": 132
+    },
+    {
+      "cutoff": "2016-04-30",
+      "events": 1202,
+      "cases": 168
+    },
+    {
+      "cutoff": "2016-05-31",
+      "events": 1569,
+      "cases": 217
+    },
+    {
+      "cutoff": "2016-06-30",
+      "events": 2032,
+      "cases": 285
+    },
+    {
+      "cutoff": "2016-07-31",
+      "events": 2449,
+      "cases": 338
+    },
+    {
+      "cutoff": "2016-08-31",
+      "events": 2878,
+      "cases": 400
+    },
+    {
+      "cutoff": "2016-09-30",
+      "events": 3446,
+      "cases": 468
+    },
+    {
+      "cutoff": "2016-10-31",
+      "events": 3980,
+      "cases": 535
+    },
+    {
+      "cutoff": "2016-11-30",
+      "events": 4380,
+      "cases": 589
+    },
+    {
+      "cutoff": "2016-12-31",
+      "events": 4863,
+      "cases": 651
+    }
+  ],
+  "rows": [
+    {
+      "cutoff": "2016-01-31",
+      "kind": "conversion",
+      "metric": "created -> accepted",
+      "cohort": 37,
+      "naive": 0.9459459459459459,
+      "adjusted": null,
+      "later": 1.0,
+      "naive_error": 5.405405405,
+      "adjusted_error": null,
+      "closer": null
+    },
+    {
+      "cutoff": "2016-01-31",
+      "kind": "conversion",
+      "metric": "accepted -> offer_sent",
+      "cohort": 35,
+      "naive": 1.0,
+      "adjusted": null,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": null,
+      "closer": null
+    },
+    {
+      "cutoff": "2016-01-31",
+      "kind": "conversion",
+      "metric": "offer_sent -> validating",
+      "cohort": 35,
+      "naive": 0.5142857142857142,
+      "adjusted": null,
+      "later": 0.7142857142857143,
+      "naive_error": 20.0,
+      "adjusted_error": null,
+      "closer": null
+    },
+    {
+      "cutoff": "2016-01-31",
+      "kind": "conversion",
+      "metric": "validating -> won",
+      "cohort": 18,
+      "naive": 0.4444444444444444,
+      "adjusted": null,
+      "later": 0.7777777777777778,
+      "naive_error": 33.333333333,
+      "adjusted_error": null,
+      "closer": null
+    },
+    {
+      "cutoff": "2016-01-31",
+      "kind": "time_in_stage",
+      "metric": "created",
+      "cohort": 37,
+      "open_at_log_end": 0,
+      "naive": 0.0,
+      "adjusted": 0.0,
+      "later": 0.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-01-31",
+      "kind": "time_in_stage",
+      "metric": "accepted",
+      "cohort": 35,
+      "open_at_log_end": 0,
+      "naive": 0.0,
+      "adjusted": 0.0,
+      "later": 0.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-01-31",
+      "kind": "time_in_stage",
+      "metric": "offer_sent",
+      "cohort": 35,
+      "open_at_log_end": 0,
+      "naive": 9.0,
+      "adjusted": 14.0,
+      "later": 14.0,
+      "naive_error": 5.0,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-01-31",
+      "kind": "time_in_stage",
+      "metric": "validating",
+      "cohort": 18,
+      "open_at_log_end": 0,
+      "naive": 2.0,
+      "adjusted": 8.0,
+      "later": 7.0,
+      "naive_error": 5.0,
+      "adjusted_error": 1.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-02-29",
+      "kind": "conversion",
+      "metric": "created -> accepted",
+      "cohort": 85,
+      "naive": 0.9764705882352941,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 2.352941176,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-02-29",
+      "kind": "conversion",
+      "metric": "accepted -> offer_sent",
+      "cohort": 83,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-02-29",
+      "kind": "conversion",
+      "metric": "offer_sent -> validating",
+      "cohort": 83,
+      "naive": 0.5903614457831325,
+      "adjusted": 0.7142857142857143,
+      "later": 0.7469879518072289,
+      "naive_error": 15.662650602,
+      "adjusted_error": 3.270223752,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-02-29",
+      "kind": "conversion",
+      "metric": "validating -> won",
+      "cohort": 49,
+      "naive": 0.6938775510204082,
+      "adjusted": 0.7222222222222222,
+      "later": 0.7959183673469388,
+      "naive_error": 10.204081633,
+      "adjusted_error": 7.369614512,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-02-29",
+      "kind": "time_in_stage",
+      "metric": "created",
+      "cohort": 85,
+      "open_at_log_end": 0,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-02-29",
+      "kind": "time_in_stage",
+      "metric": "accepted",
+      "cohort": 83,
+      "open_at_log_end": 0,
+      "naive": 0.0,
+      "adjusted": 0.0,
+      "later": 0.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-02-29",
+      "kind": "time_in_stage",
+      "metric": "offer_sent",
+      "cohort": 83,
+      "open_at_log_end": 0,
+      "naive": 9.0,
+      "adjusted": 10.0,
+      "later": 9.0,
+      "naive_error": 0.0,
+      "adjusted_error": 1.0,
+      "closer": "naive"
+    },
+    {
+      "cutoff": "2016-02-29",
+      "kind": "time_in_stage",
+      "metric": "validating",
+      "cohort": 49,
+      "open_at_log_end": 0,
+      "naive": 5.0,
+      "adjusted": 5.0,
+      "later": 5.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-03-31",
+      "kind": "conversion",
+      "metric": "created -> accepted",
+      "cohort": 132,
+      "naive": 0.9848484848484849,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 1.515151515,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-03-31",
+      "kind": "conversion",
+      "metric": "accepted -> offer_sent",
+      "cohort": 130,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-03-31",
+      "kind": "conversion",
+      "metric": "offer_sent -> validating",
+      "cohort": 130,
+      "naive": 0.6076923076923076,
+      "adjusted": 0.75,
+      "later": 0.6923076923076923,
+      "naive_error": 8.461538462,
+      "adjusted_error": 5.769230769,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-03-31",
+      "kind": "conversion",
+      "metric": "validating -> won",
+      "cohort": 79,
+      "naive": 0.7088607594936709,
+      "adjusted": 0.76,
+      "later": 0.7721518987341772,
+      "naive_error": 6.329113924,
+      "adjusted_error": 1.215189873,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-03-31",
+      "kind": "time_in_stage",
+      "metric": "created",
+      "cohort": 132,
+      "open_at_log_end": 0,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-03-31",
+      "kind": "time_in_stage",
+      "metric": "accepted",
+      "cohort": 130,
+      "open_at_log_end": 0,
+      "naive": 0.0,
+      "adjusted": 0.0,
+      "later": 0.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-03-31",
+      "kind": "time_in_stage",
+      "metric": "offer_sent",
+      "cohort": 130,
+      "open_at_log_end": 0,
+      "naive": 9.0,
+      "adjusted": 10.0,
+      "later": 10.0,
+      "naive_error": 1.0,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-03-31",
+      "kind": "time_in_stage",
+      "metric": "validating",
+      "cohort": 79,
+      "open_at_log_end": 0,
+      "naive": 5.0,
+      "adjusted": 5.0,
+      "later": 5.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-04-30",
+      "kind": "conversion",
+      "metric": "created -> accepted",
+      "cohort": 168,
+      "naive": 0.9761904761904762,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 2.380952381,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-04-30",
+      "kind": "conversion",
+      "metric": "accepted -> offer_sent",
+      "cohort": 164,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-04-30",
+      "kind": "conversion",
+      "metric": "offer_sent -> validating",
+      "cohort": 164,
+      "naive": 0.6280487804878049,
+      "adjusted": 0.6923076923076923,
+      "later": 0.6951219512195121,
+      "naive_error": 6.707317073,
+      "adjusted_error": 0.281425891,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-04-30",
+      "kind": "conversion",
+      "metric": "validating -> won",
+      "cohort": 103,
+      "naive": 0.7572815533980582,
+      "adjusted": 0.7468354430379747,
+      "later": 0.7766990291262136,
+      "naive_error": 1.941747573,
+      "adjusted_error": 2.986358609,
+      "closer": "naive"
+    },
+    {
+      "cutoff": "2016-04-30",
+      "kind": "time_in_stage",
+      "metric": "created",
+      "cohort": 168,
+      "open_at_log_end": 0,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-04-30",
+      "kind": "time_in_stage",
+      "metric": "accepted",
+      "cohort": 164,
+      "open_at_log_end": 0,
+      "naive": 0.0,
+      "adjusted": 0.0,
+      "later": 0.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-04-30",
+      "kind": "time_in_stage",
+      "metric": "offer_sent",
+      "cohort": 164,
+      "open_at_log_end": 0,
+      "naive": 10.0,
+      "adjusted": 11.0,
+      "later": 10.0,
+      "naive_error": 0.0,
+      "adjusted_error": 1.0,
+      "closer": "naive"
+    },
+    {
+      "cutoff": "2016-04-30",
+      "kind": "time_in_stage",
+      "metric": "validating",
+      "cohort": 103,
+      "open_at_log_end": 0,
+      "naive": 5.0,
+      "adjusted": 5.0,
+      "later": 5.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-05-31",
+      "kind": "conversion",
+      "metric": "created -> accepted",
+      "cohort": 217,
+      "naive": 0.9907834101382489,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.921658986,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-05-31",
+      "kind": "conversion",
+      "metric": "accepted -> offer_sent",
+      "cohort": 215,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-05-31",
+      "kind": "conversion",
+      "metric": "offer_sent -> validating",
+      "cohort": 215,
+      "naive": 0.6465116279069767,
+      "adjusted": 0.6951219512195121,
+      "later": 0.6883720930232559,
+      "naive_error": 4.186046512,
+      "adjusted_error": 0.67498582,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-05-31",
+      "kind": "conversion",
+      "metric": "validating -> won",
+      "cohort": 139,
+      "naive": 0.7913669064748201,
+      "adjusted": 0.7475728155339806,
+      "later": 0.7913669064748201,
+      "naive_error": 0.0,
+      "adjusted_error": 4.379409094,
+      "closer": "naive"
+    },
+    {
+      "cutoff": "2016-05-31",
+      "kind": "time_in_stage",
+      "metric": "created",
+      "cohort": 217,
+      "open_at_log_end": 0,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-05-31",
+      "kind": "time_in_stage",
+      "metric": "accepted",
+      "cohort": 215,
+      "open_at_log_end": 0,
+      "naive": 0.0,
+      "adjusted": 0.0,
+      "later": 0.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-05-31",
+      "kind": "time_in_stage",
+      "metric": "offer_sent",
+      "cohort": 215,
+      "open_at_log_end": 0,
+      "naive": 10.0,
+      "adjusted": 10.0,
+      "later": 10.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-05-31",
+      "kind": "time_in_stage",
+      "metric": "validating",
+      "cohort": 139,
+      "open_at_log_end": 0,
+      "naive": 5.0,
+      "adjusted": 5.0,
+      "later": 5.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-06-30",
+      "kind": "conversion",
+      "metric": "created -> accepted",
+      "cohort": 285,
+      "naive": 0.9824561403508771,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 1.754385965,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-06-30",
+      "kind": "conversion",
+      "metric": "accepted -> offer_sent",
+      "cohort": 280,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-06-30",
+      "kind": "conversion",
+      "metric": "offer_sent -> validating",
+      "cohort": 280,
+      "naive": 0.6607142857142857,
+      "adjusted": 0.6837209302325581,
+      "later": 0.6928571428571428,
+      "naive_error": 3.214285714,
+      "adjusted_error": 0.913621262,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-06-30",
+      "kind": "conversion",
+      "metric": "validating -> won",
+      "cohort": 185,
+      "naive": 0.7405405405405405,
+      "adjusted": 0.7697841726618705,
+      "later": 0.8054054054054054,
+      "naive_error": 6.486486486,
+      "adjusted_error": 3.562123274,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-06-30",
+      "kind": "time_in_stage",
+      "metric": "created",
+      "cohort": 285,
+      "open_at_log_end": 0,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-06-30",
+      "kind": "time_in_stage",
+      "metric": "accepted",
+      "cohort": 280,
+      "open_at_log_end": 0,
+      "naive": 0.0,
+      "adjusted": 0.0,
+      "later": 0.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-06-30",
+      "kind": "time_in_stage",
+      "metric": "offer_sent",
+      "cohort": 280,
+      "open_at_log_end": 0,
+      "naive": 9.0,
+      "adjusted": 10.0,
+      "later": 10.0,
+      "naive_error": 1.0,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-06-30",
+      "kind": "time_in_stage",
+      "metric": "validating",
+      "cohort": 185,
+      "open_at_log_end": 0,
+      "naive": 4.0,
+      "adjusted": 5.0,
+      "later": 5.0,
+      "naive_error": 1.0,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-07-31",
+      "kind": "conversion",
+      "metric": "created -> accepted",
+      "cohort": 338,
+      "naive": 0.9940828402366864,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.591715976,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-07-31",
+      "kind": "conversion",
+      "metric": "accepted -> offer_sent",
+      "cohort": 336,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-07-31",
+      "kind": "conversion",
+      "metric": "offer_sent -> validating",
+      "cohort": 336,
+      "naive": 0.6398809523809523,
+      "adjusted": 0.6903914590747331,
+      "later": 0.6875,
+      "naive_error": 4.761904762,
+      "adjusted_error": 0.289145907,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-07-31",
+      "kind": "conversion",
+      "metric": "validating -> won",
+      "cohort": 215,
+      "naive": 0.7813953488372093,
+      "adjusted": 0.7807486631016043,
+      "later": 0.8093023255813954,
+      "naive_error": 2.790697674,
+      "adjusted_error": 2.855366248,
+      "closer": "naive"
+    },
+    {
+      "cutoff": "2016-07-31",
+      "kind": "time_in_stage",
+      "metric": "created",
+      "cohort": 338,
+      "open_at_log_end": 0,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-07-31",
+      "kind": "time_in_stage",
+      "metric": "accepted",
+      "cohort": 336,
+      "open_at_log_end": 0,
+      "naive": 0.0,
+      "adjusted": 0.0,
+      "later": 0.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-07-31",
+      "kind": "time_in_stage",
+      "metric": "offer_sent",
+      "cohort": 336,
+      "open_at_log_end": 0,
+      "naive": 9.0,
+      "adjusted": 10.0,
+      "later": 10.0,
+      "naive_error": 1.0,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-07-31",
+      "kind": "time_in_stage",
+      "metric": "validating",
+      "cohort": 215,
+      "open_at_log_end": 0,
+      "naive": 5.0,
+      "adjusted": 5.0,
+      "later": 5.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-08-31",
+      "kind": "conversion",
+      "metric": "created -> accepted",
+      "cohort": 400,
+      "naive": 0.99,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 1.0,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-08-31",
+      "kind": "conversion",
+      "metric": "accepted -> offer_sent",
+      "cohort": 396,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-08-31",
+      "kind": "conversion",
+      "metric": "offer_sent -> validating",
+      "cohort": 396,
+      "naive": 0.6388888888888888,
+      "adjusted": 0.6843657817109144,
+      "later": 0.7045454545454546,
+      "naive_error": 6.565656566,
+      "adjusted_error": 2.017967283,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-08-31",
+      "kind": "conversion",
+      "metric": "validating -> won",
+      "cohort": 253,
+      "naive": 0.782608695652174,
+      "adjusted": 0.783410138248848,
+      "later": 0.7944664031620553,
+      "naive_error": 1.185770751,
+      "adjusted_error": 1.105626491,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-08-31",
+      "kind": "time_in_stage",
+      "metric": "created",
+      "cohort": 400,
+      "open_at_log_end": 0,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-08-31",
+      "kind": "time_in_stage",
+      "metric": "accepted",
+      "cohort": 396,
+      "open_at_log_end": 0,
+      "naive": 0.0,
+      "adjusted": 0.0,
+      "later": 0.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-08-31",
+      "kind": "time_in_stage",
+      "metric": "offer_sent",
+      "cohort": 396,
+      "open_at_log_end": 0,
+      "naive": 10.0,
+      "adjusted": 10.0,
+      "later": 10.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-08-31",
+      "kind": "time_in_stage",
+      "metric": "validating",
+      "cohort": 253,
+      "open_at_log_end": 0,
+      "naive": 5.5,
+      "adjusted": 6.0,
+      "later": 6.0,
+      "naive_error": 0.5,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-09-30",
+      "kind": "conversion",
+      "metric": "created -> accepted",
+      "cohort": 468,
+      "naive": 0.9978632478632479,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.213675214,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-09-30",
+      "kind": "conversion",
+      "metric": "accepted -> offer_sent",
+      "cohort": 467,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-09-30",
+      "kind": "conversion",
+      "metric": "offer_sent -> validating",
+      "cohort": 467,
+      "naive": 0.6723768736616702,
+      "adjusted": 0.696969696969697,
+      "later": 0.7194860813704497,
+      "naive_error": 4.710920771,
+      "adjusted_error": 2.25163844,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-09-30",
+      "kind": "conversion",
+      "metric": "validating -> won",
+      "cohort": 314,
+      "naive": 0.7643312101910829,
+      "adjusted": 0.766798418972332,
+      "later": 0.7866242038216561,
+      "naive_error": 2.229299363,
+      "adjusted_error": 1.982578485,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-09-30",
+      "kind": "time_in_stage",
+      "metric": "created",
+      "cohort": 468,
+      "open_at_log_end": 0,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-09-30",
+      "kind": "time_in_stage",
+      "metric": "accepted",
+      "cohort": 467,
+      "open_at_log_end": 0,
+      "naive": 0.0,
+      "adjusted": 0.0,
+      "later": 0.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-09-30",
+      "kind": "time_in_stage",
+      "metric": "offer_sent",
+      "cohort": 467,
+      "open_at_log_end": 0,
+      "naive": 10.0,
+      "adjusted": 10.0,
+      "later": 10.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-09-30",
+      "kind": "time_in_stage",
+      "metric": "validating",
+      "cohort": 314,
+      "open_at_log_end": 0,
+      "naive": 6.0,
+      "adjusted": 6.0,
+      "later": 6.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-10-31",
+      "kind": "conversion",
+      "metric": "created -> accepted",
+      "cohort": 535,
+      "naive": 0.9962616822429906,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.373831776,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-10-31",
+      "kind": "conversion",
+      "metric": "accepted -> offer_sent",
+      "cohort": 533,
+      "naive": 0.99812382739212,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.187617261,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-10-31",
+      "kind": "conversion",
+      "metric": "offer_sent -> validating",
+      "cohort": 532,
+      "naive": 0.6842105263157895,
+      "adjusted": 0.7130620985010707,
+      "later": 0.7124060150375939,
+      "naive_error": 2.819548872,
+      "adjusted_error": 0.065608346,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-10-31",
+      "kind": "conversion",
+      "metric": "validating -> won",
+      "cohort": 364,
+      "naive": 0.7802197802197802,
+      "adjusted": 0.7643312101910829,
+      "later": 0.7884615384615384,
+      "naive_error": 0.824175824,
+      "adjusted_error": 2.413032827,
+      "closer": "naive"
+    },
+    {
+      "cutoff": "2016-10-31",
+      "kind": "time_in_stage",
+      "metric": "created",
+      "cohort": 535,
+      "open_at_log_end": 0,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-10-31",
+      "kind": "time_in_stage",
+      "metric": "accepted",
+      "cohort": 533,
+      "open_at_log_end": 0,
+      "naive": 0.0,
+      "adjusted": 0.0,
+      "later": 0.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-10-31",
+      "kind": "time_in_stage",
+      "metric": "offer_sent",
+      "cohort": 532,
+      "open_at_log_end": 0,
+      "naive": 10.0,
+      "adjusted": 10.0,
+      "later": 10.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-10-31",
+      "kind": "time_in_stage",
+      "metric": "validating",
+      "cohort": 364,
+      "open_at_log_end": 0,
+      "naive": 6.0,
+      "adjusted": 6.0,
+      "later": 6.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-11-30",
+      "kind": "conversion",
+      "metric": "created -> accepted",
+      "cohort": 589,
+      "naive": 0.9864176570458404,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 1.358234295,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-11-30",
+      "kind": "conversion",
+      "metric": "accepted -> offer_sent",
+      "cohort": 581,
+      "naive": 0.9982788296041308,
+      "adjusted": 1.0,
+      "later": 0.9982788296041308,
+      "naive_error": 0.0,
+      "adjusted_error": 0.17211704,
+      "closer": "naive"
+    },
+    {
+      "cutoff": "2016-11-30",
+      "kind": "conversion",
+      "metric": "offer_sent -> validating",
+      "cohort": 580,
+      "naive": 0.6982758620689655,
+      "adjusted": 0.7030075187969925,
+      "later": 0.7155172413793104,
+      "naive_error": 1.724137931,
+      "adjusted_error": 1.250972258,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-11-30",
+      "kind": "conversion",
+      "metric": "validating -> won",
+      "cohort": 405,
+      "naive": 0.7679012345679013,
+      "adjusted": 0.7692307692307693,
+      "later": 0.7777777777777778,
+      "naive_error": 0.987654321,
+      "adjusted_error": 0.854700855,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-11-30",
+      "kind": "time_in_stage",
+      "metric": "created",
+      "cohort": 589,
+      "open_at_log_end": 0,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-11-30",
+      "kind": "time_in_stage",
+      "metric": "accepted",
+      "cohort": 581,
+      "open_at_log_end": 0,
+      "naive": 0.0,
+      "adjusted": 0.0,
+      "later": 0.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-11-30",
+      "kind": "time_in_stage",
+      "metric": "offer_sent",
+      "cohort": 580,
+      "open_at_log_end": 0,
+      "naive": 10.0,
+      "adjusted": 10.0,
+      "later": 10.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-11-30",
+      "kind": "time_in_stage",
+      "metric": "validating",
+      "cohort": 405,
+      "open_at_log_end": 0,
+      "naive": 5.0,
+      "adjusted": 6.0,
+      "later": 6.0,
+      "naive_error": 1.0,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-12-31",
+      "kind": "conversion",
+      "metric": "created -> accepted",
+      "cohort": 651,
+      "naive": 0.9953917050691244,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.460829493,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-12-31",
+      "kind": "conversion",
+      "metric": "accepted -> offer_sent",
+      "cohort": 648,
+      "naive": 0.9984567901234568,
+      "adjusted": 0.9982905982905983,
+      "later": 0.9984567901234568,
+      "naive_error": 0.0,
+      "adjusted_error": 0.016619183,
+      "closer": "naive"
+    },
+    {
+      "cutoff": "2016-12-31",
+      "kind": "conversion",
+      "metric": "offer_sent -> validating",
+      "cohort": 647,
+      "naive": 0.6862442040185471,
+      "adjusted": 0.7054794520547946,
+      "later": 0.714064914992272,
+      "naive_error": 2.782071097,
+      "adjusted_error": 0.858546294,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-12-31",
+      "kind": "conversion",
+      "metric": "validating -> won",
+      "cohort": 444,
+      "naive": 0.7837837837837838,
+      "adjusted": 0.7610837438423645,
+      "later": 0.7905405405405406,
+      "naive_error": 0.675675676,
+      "adjusted_error": 2.94567967,
+      "closer": "naive"
+    },
+    {
+      "cutoff": "2016-12-31",
+      "kind": "time_in_stage",
+      "metric": "created",
+      "cohort": 651,
+      "open_at_log_end": 0,
+      "naive": 1.0,
+      "adjusted": 1.0,
+      "later": 1.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-12-31",
+      "kind": "time_in_stage",
+      "metric": "accepted",
+      "cohort": 648,
+      "open_at_log_end": 0,
+      "naive": 0.0,
+      "adjusted": 0.0,
+      "later": 0.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    },
+    {
+      "cutoff": "2016-12-31",
+      "kind": "time_in_stage",
+      "metric": "offer_sent",
+      "cohort": 647,
+      "open_at_log_end": 1,
+      "naive": 10.0,
+      "adjusted": 11.0,
+      "later": 11.0,
+      "naive_error": 1.0,
+      "adjusted_error": 0.0,
+      "closer": "adjusted"
+    },
+    {
+      "cutoff": "2016-12-31",
+      "kind": "time_in_stage",
+      "metric": "validating",
+      "cohort": 444,
+      "open_at_log_end": 0,
+      "naive": 5.0,
+      "adjusted": 5.0,
+      "later": 5.0,
+      "naive_error": 0.0,
+      "adjusted_error": 0.0,
+      "closer": "tie"
+    }
+  ],
+  "summary": {
+    "per_cutoff": [
+      {
+        "cutoff": "2016-01-31",
+        "conversion": {
+          "compared": 0,
+          "naive_mean_error": null,
+          "adjusted_mean_error": null,
+          "closer": null
+        },
+        "time_in_stage": {
+          "compared": 4,
+          "naive_mean_error": 2.5,
+          "adjusted_mean_error": 0.25,
+          "closer": "adjusted"
+        }
+      },
+      {
+        "cutoff": "2016-02-29",
+        "conversion": {
+          "compared": 4,
+          "naive_mean_error": 7.054918353,
+          "adjusted_mean_error": 2.659959566,
+          "closer": "adjusted"
+        },
+        "time_in_stage": {
+          "compared": 4,
+          "naive_mean_error": 0.0,
+          "adjusted_mean_error": 0.25,
+          "closer": "naive"
+        }
+      },
+      {
+        "cutoff": "2016-03-31",
+        "conversion": {
+          "compared": 4,
+          "naive_mean_error": 4.076450975,
+          "adjusted_mean_error": 1.74610516,
+          "closer": "adjusted"
+        },
+        "time_in_stage": {
+          "compared": 4,
+          "naive_mean_error": 0.25,
+          "adjusted_mean_error": 0.0,
+          "closer": "adjusted"
+        }
+      },
+      {
+        "cutoff": "2016-04-30",
+        "conversion": {
+          "compared": 4,
+          "naive_mean_error": 2.757504257,
+          "adjusted_mean_error": 0.816946125,
+          "closer": "adjusted"
+        },
+        "time_in_stage": {
+          "compared": 4,
+          "naive_mean_error": 0.0,
+          "adjusted_mean_error": 0.25,
+          "closer": "naive"
+        }
+      },
+      {
+        "cutoff": "2016-05-31",
+        "conversion": {
+          "compared": 4,
+          "naive_mean_error": 1.276926374,
+          "adjusted_mean_error": 1.263598728,
+          "closer": "adjusted"
+        },
+        "time_in_stage": {
+          "compared": 4,
+          "naive_mean_error": 0.0,
+          "adjusted_mean_error": 0.0,
+          "closer": "tie"
+        }
+      },
+      {
+        "cutoff": "2016-06-30",
+        "conversion": {
+          "compared": 4,
+          "naive_mean_error": 2.863789541,
+          "adjusted_mean_error": 1.118936134,
+          "closer": "adjusted"
+        },
+        "time_in_stage": {
+          "compared": 4,
+          "naive_mean_error": 0.5,
+          "adjusted_mean_error": 0.0,
+          "closer": "adjusted"
+        }
+      },
+      {
+        "cutoff": "2016-07-31",
+        "conversion": {
+          "compared": 4,
+          "naive_mean_error": 2.036079603,
+          "adjusted_mean_error": 0.786128039,
+          "closer": "adjusted"
+        },
+        "time_in_stage": {
+          "compared": 4,
+          "naive_mean_error": 0.25,
+          "adjusted_mean_error": 0.0,
+          "closer": "adjusted"
+        }
+      },
+      {
+        "cutoff": "2016-08-31",
+        "conversion": {
+          "compared": 4,
+          "naive_mean_error": 2.187856829,
+          "adjusted_mean_error": 0.780898443,
+          "closer": "adjusted"
+        },
+        "time_in_stage": {
+          "compared": 4,
+          "naive_mean_error": 0.125,
+          "adjusted_mean_error": 0.0,
+          "closer": "adjusted"
+        }
+      },
+      {
+        "cutoff": "2016-09-30",
+        "conversion": {
+          "compared": 4,
+          "naive_mean_error": 1.788473837,
+          "adjusted_mean_error": 1.058554231,
+          "closer": "adjusted"
+        },
+        "time_in_stage": {
+          "compared": 4,
+          "naive_mean_error": 0.0,
+          "adjusted_mean_error": 0.0,
+          "closer": "tie"
+        }
+      },
+      {
+        "cutoff": "2016-10-31",
+        "conversion": {
+          "compared": 4,
+          "naive_mean_error": 1.051293433,
+          "adjusted_mean_error": 0.619660293,
+          "closer": "adjusted"
+        },
+        "time_in_stage": {
+          "compared": 4,
+          "naive_mean_error": 0.0,
+          "adjusted_mean_error": 0.0,
+          "closer": "tie"
+        }
+      },
+      {
+        "cutoff": "2016-11-30",
+        "conversion": {
+          "compared": 4,
+          "naive_mean_error": 1.017506637,
+          "adjusted_mean_error": 0.569447538,
+          "closer": "adjusted"
+        },
+        "time_in_stage": {
+          "compared": 4,
+          "naive_mean_error": 0.25,
+          "adjusted_mean_error": 0.0,
+          "closer": "adjusted"
+        }
+      },
+      {
+        "cutoff": "2016-12-31",
+        "conversion": {
+          "compared": 4,
+          "naive_mean_error": 0.979644067,
+          "adjusted_mean_error": 0.955211287,
+          "closer": "adjusted"
+        },
+        "time_in_stage": {
+          "compared": 4,
+          "naive_mean_error": 0.25,
+          "adjusted_mean_error": 0.0,
+          "closer": "adjusted"
+        }
+      }
+    ],
+    "cutoffs_closer": {
+      "conversion": {
+        "cutoffs": 12,
+        "adjusted_closer": 11,
+        "naive_closer": 0,
+        "tie": 0,
+        "not_compared": 1
+      },
+      "time_in_stage": {
+        "cutoffs": 12,
+        "adjusted_closer": 7,
+        "naive_closer": 2,
+        "tie": 3,
+        "not_compared": 0
+      }
+    },
+    "per_metric": [
+      {
+        "kind": "conversion",
+        "metric": "created -> accepted",
+        "adjusted_closer": 11,
+        "naive_closer": 0,
+        "tie": 0,
+        "not_compared": 1
+      },
+      {
+        "kind": "conversion",
+        "metric": "accepted -> offer_sent",
+        "adjusted_closer": 1,
+        "naive_closer": 2,
+        "tie": 8,
+        "not_compared": 1
+      },
+      {
+        "kind": "conversion",
+        "metric": "offer_sent -> validating",
+        "adjusted_closer": 11,
+        "naive_closer": 0,
+        "tie": 0,
+        "not_compared": 1
+      },
+      {
+        "kind": "conversion",
+        "metric": "validating -> won",
+        "adjusted_closer": 6,
+        "naive_closer": 5,
+        "tie": 0,
+        "not_compared": 1
+      },
+      {
+        "kind": "time_in_stage",
+        "metric": "created",
+        "adjusted_closer": 0,
+        "naive_closer": 0,
+        "tie": 12,
+        "not_compared": 0
+      },
+      {
+        "kind": "time_in_stage",
+        "metric": "accepted",
+        "adjusted_closer": 0,
+        "naive_closer": 0,
+        "tie": 12,
+        "not_compared": 0
+      },
+      {
+        "kind": "time_in_stage",
+        "metric": "offer_sent",
+        "adjusted_closer": 5,
+        "naive_closer": 2,
+        "tie": 5,
+        "not_compared": 0
+      },
+      {
+        "kind": "time_in_stage",
+        "metric": "validating",
+        "adjusted_closer": 4,
+        "naive_closer": 0,
+        "tie": 8,
+        "not_compared": 0
+      }
+    ]
+  }
+}
