@@ -29,6 +29,7 @@ from .importer import (CHANNELS, DIRECTIONS, RowError, clean_audience, clean_cha
 from .pipeline import STAGES, IllegalTransition, current_stage, history, move
 from .segments import BadFilter, Segment, normalise
 from .tasks import TaskRefused, record, task_history
+from . import workbook
 
 DESCRIPTION = """
 A CRM-lite for partnership outreach. Partners carry tags and a fit score whose
@@ -437,6 +438,9 @@ class TaskAction(BaseModel):
     note: str
 
 
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
 class ExportFile(str, Enum):
     partners = "partners.csv"
     stages = "stages.csv"
@@ -662,6 +666,27 @@ def create_app(db_path: str | Path, followups_config: str | Path | None = None) 
         earlier, and a Kaplan-Meier median that counts open stays as "at least this long".
         On the invented demo data these numbers are illustrative only."""
         return side_by_side(conn, as_of, window)
+
+    @app.get("/export/weekly.xlsx", summary="Download the weekly Excel workbook",
+             response_class=Response,
+             responses={200: {"content": {XLSX: {}},
+                              "description": "Two sheets: Follow-ups and Pipeline metrics"}})
+    def export_weekly(
+        as_of: date = Query(default_factory=date.today, examples=["2026-12-04"],
+                            description="Report date (YYYY-MM-DD) for the queue and the metrics. "
+                                        "Defaults to today."),
+        window: int = Query(default=DEFAULT_WINDOW_DAYS, ge=1, le=3650, examples=[30],
+                            description="Matured-cohort window in days, as on GET /metrics."),
+        conn: sqlite3.Connection = Depends(get_conn),
+    ) -> Response:
+        """Sheet `Follow-ups` holds the queue GET /followups returns for `as_of`, with each
+        partner's owner; sheet `Pipeline metrics` holds the figures GET /metrics returns for
+        the same date, naive and censoring-aware in neighbouring columns. On the invented
+        demo data the second row of each sheet says the figures are illustrative only."""
+        wb = workbook.build(conn, as_of, window, rule, config)
+        name = f"weekly-{as_of.isoformat()}.xlsx"
+        return Response(workbook.to_bytes(wb), media_type=XLSX,
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.get("/export/{file}", summary="Download partners, stage history or contacts as CSV",
              response_class=Response,
