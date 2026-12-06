@@ -50,7 +50,8 @@ order, each with its own tests.
     `daily_job.py`, the `daily` command, publishes `runs/<date>/` only when the counts reconcile)
 14. Scheduled GitHub Actions run of the daily job on the demo data (done: `.github/workflows/daily.yml`,
     `--summary` on the `daily` command, reading the summary explained in the README)
-15. Screenshots of the run summary and the replay table
+15. Screenshots of the run summary and the replay table (done: `scripts/screenshot_runs.py`,
+    `docs/run_summary.png` and `docs/replay_table.png` embedded in the README with captions)
 16. Architecture diagram covering metrics, replay and the daily job
 17. README CI badge and refreshed Results section
 18. CHANGELOG.md

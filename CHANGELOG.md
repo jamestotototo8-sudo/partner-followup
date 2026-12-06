@@ -90,3 +90,6 @@ All notable changes to this project are listed here.
   runs the daily job on the invented demo data for 4 December 2026, shows the digest as
   the Actions run summary and uploads `runs/` as the `daily-job-<date>` artifact. It uses
   no secrets and only reads the repository. The README explains how to read the summary.
+- The README now shows two more real pictures: the daily job's run summary for
+  2026-12-04 on the demo data (`docs/run_summary.png`) and the full-log replay tables
+  (`docs/replay_table.png`). `python scripts/screenshot_runs.py` re-takes both.

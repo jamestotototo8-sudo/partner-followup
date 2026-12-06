@@ -652,6 +652,19 @@ Three choices worth explaining:
   exits with an error, so the run turns red and the reason is the first thing on the
   page. The upload step runs anyway, so the failure note can be downloaded too.
 
+**The pictures in the README.** The README shows two images: this run summary and the
+replay table from section 11. Both are real output, not drawings. The script
+`scripts/screenshot_runs.py` runs the daily job with the workflow's own command, takes
+the summary file it writes, turns that markdown into a plain web page and photographs it
+with a headless Chrome browser; the replay picture is made the same way from the
+committed `results/replay_full.md`. They are rendered on this machine rather than
+captured from github.com, which needs no sign-in and gives the same picture every
+time, and a grey strip at the top of each image says where it came from. If the code
+or the data change, running the script again updates both pictures, and
+`tests/test_screenshot_runs.py` checks that the pages it photographs hold the same
+figures the README quotes (8 follow-ups, Kestrel Launch Lab 11 business days overdue,
+12 of 12 cutoffs for matured conversion on the full log).
+
 ## Questions you might be asked
 
 **What are the codes 404, 409 and 422?** Standard web answers: 404 means the thing
