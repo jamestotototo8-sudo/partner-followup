@@ -9,7 +9,13 @@ issue) that added it.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- An `audience_size` above 9,223,372,036,854,775,807 (the largest whole number SQLite
+  can store) is now one rejected row, or a 422 from `POST /partners`, instead of an
+  `OverflowError` that stopped the whole import and the daily job. (#41)
+- A partner id in a URL too large for SQLite (such as `/partners/9223372036854775808`)
+  now gives 404 "no partner with id ..." instead of a 500 server error. (#41)
 
 ## [1.0.0] - 2026-12-06
 

@@ -195,3 +195,38 @@ def test_renamed_partner_no_longer_matches_its_old_name(tmp_path):
 def test_demo_data_has_no_possible_duplicates():
     reports = import_folder(connect(), DEMO)
     assert reports[0].possible_duplicates == []
+
+
+# SQLite stores whole numbers in 8 bytes, so the largest it can hold is
+# 2**63 - 1 = 9,223,372,036,854,775,807. One more used to raise OverflowError
+# inside the INSERT, which stopped the whole file instead of rejecting one row.
+BIGGEST = 2**63 - 1
+
+
+def test_audience_too_large_to_store_is_one_rejected_row_not_a_crash(tmp_path):
+    text = HEADER + "\n".join([
+        "Good,good.example,media,,,,,,2026-01-05,",                             # row 2
+        f"Too Big,big.example,media,,{BIGGEST + 1},,,,2026-01-05,",             # row 3
+        "Pasted,pasted.example,media,,99999999999999999999,,,,2026-01-05,",     # row 4
+        "After,after.example,media,,450,,,,2026-01-05,",                        # row 5
+    ]) + "\n"
+    conn = connect()
+    report = import_partners(conn, _write(tmp_path, "p.csv", text))
+    assert report.rows == 4 and report.inserted == 2
+    assert report.rejected == [
+        (3, "audience_size 9223372036854775808 is too large to store"),
+        (4, "audience_size 99999999999999999999 is too large to store"),
+    ]
+    assert [r["partner_key"] for r in conn.execute(
+        "SELECT partner_key FROM partners ORDER BY partner_key")] == ["after.example", "good.example"]
+
+
+def test_largest_storable_audience_is_accepted_with_or_without_commas(tmp_path):
+    text = HEADER + "\n".join([
+        f"Edge,edge.example,media,,{BIGGEST},,,,2026-01-05,",
+        'Commas,commas.example,media,,"9,223,372,036,854,775,807",,,,2026-01-05,',
+    ]) + "\n"
+    conn = connect()
+    report = import_partners(conn, _write(tmp_path, "p.csv", text))
+    assert report.rejected == [] and report.inserted == 2
+    assert [r[0] for r in conn.execute("SELECT audience_size FROM partners")] == [BIGGEST, BIGGEST]

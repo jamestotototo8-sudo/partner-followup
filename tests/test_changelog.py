@@ -64,8 +64,17 @@ def test_headings_are_unreleased_then_1_0_0_then_0_1_0():
                           ("0.1.0", "2026-12-05")]
 
 
-def test_unreleased_is_empty_after_the_release():
-    assert sections()["Unreleased"].strip() == "Nothing yet."
+def test_unreleased_holds_only_changes_made_after_the_release():
+    # Empty right after a release ("Nothing yet."); after that, bullets under the
+    # Added, Changed and Fixed headings, each naming an issue numbered after #40,
+    # the pull request that shipped 1.0.0.
+    text = sections()["Unreleased"].strip()
+    if text == "Nothing yet.":
+        return
+    assert set(re.findall(r"^### (.+)$", text, re.M)) <= {"Added", "Changed", "Fixed"}
+    for item in bullets(text):
+        numbers = [int(n) for n in re.findall(r"#(\d+)", item)]
+        assert numbers and min(numbers) > 40, item
 
 
 def test_version_is_1_0_0():
