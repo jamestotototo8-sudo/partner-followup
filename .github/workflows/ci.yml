@@ -31,6 +31,12 @@ jobs:
         run: python -m partner_followup metrics --db demo.db --as-of 2026-12-04
       - name: Write the weekly Excel workbook on the demo data
         run: python -m partner_followup weekly --db demo.db --as-of 2026-12-04 --out weekly.xlsx
+      - name: Run the daily job twice for the same date and check the output is byte-identical
+        run: |
+          python -m partner_followup daily --as-of 2026-12-04 --out runs1
+          python -m partner_followup daily --as-of 2026-12-04 --out runs2
+          diff -r runs1/2026-12-04 runs2/2026-12-04
+          cat runs1/2026-12-04/digest.md
       - name: Map the committed BPI 2017 sample onto pipeline stages and print the same metrics
         run: python -m partner_followup bpi-stages
       - name: Replay the BPI sample at past cutoffs and check the committed results are unchanged

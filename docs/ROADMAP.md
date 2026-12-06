@@ -46,7 +46,8 @@ order, each with its own tests.
     sample and full-log tables in the README, checked by `tests/test_replay_full.py`)
 12. Metrics endpoints and a weekly Excel export (openpyxl) (done: `GET /metrics`, `compare.py`,
     `workbook.py`, the `weekly` command and `GET /export/weekly.xlsx`)
-13. Daily job: extract, load, transform, check, publish, with row reconciliation
+13. Daily job: extract, load, transform, check, publish, with row reconciliation (done:
+    `daily_job.py`, the `daily` command, publishes `runs/<date>/` only when the counts reconcile)
 14. Scheduled GitHub Actions run of the daily job on the demo data
 15. Screenshots of the run summary and the replay table
 16. Architecture diagram covering metrics, replay and the daily job

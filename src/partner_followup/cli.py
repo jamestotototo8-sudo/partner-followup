@@ -1,4 +1,4 @@
-"""Command line: seed the demo database, export it to CSV, write the weekly Excel workbook, print the follow-up queue and pipeline metrics, map the BPI 2017 log onto stages, start the API."""
+"""Command line: seed the demo database, export it to CSV, write the weekly Excel workbook, run the daily job, print the follow-up queue and pipeline metrics, map the BPI 2017 log onto stages, start the API."""
 
 from __future__ import annotations
 
@@ -70,6 +70,29 @@ def cmd_weekly(args) -> int:
     print(f"{out}: sheets {', '.join(wb.sheetnames)}; {due} follow-ups due on {as_of}")
     if workbook.is_invented(conn):
         print("invented demo data: the figures are illustrative only")
+    return 0
+
+
+def cmd_daily(args) -> int:
+    from . import daily_job
+
+    if args.window < 1:
+        print("--window must be at least 1 day", file=sys.stderr)
+        return 1
+    as_of = date.fromisoformat(args.as_of) if args.as_of else date.today()
+    result = daily_job.run(args.source, args.out, as_of, args.window,
+                           config=load_config(args.followups_config))
+    for c in result.checks:
+        print(f"{c.source}: {c.source_rows} source rows = {c.loaded} loaded + {c.merged} merged + "
+              f"{c.rejected} rejected; {c.in_database} in {c.table}: "
+              f"{'fail' if c.failures() else 'ok'}")
+    if not result.ok:
+        for f in result.failures():
+            print(f"check failed: {f}", file=sys.stderr)
+        print(f"nothing published; see {result.failed_report}", file=sys.stderr)
+        return 1
+    print(f"published {result.published}: {', '.join(daily_job.ARTIFACTS)}; "
+          f"{result.followups} follow-ups due on {as_of}")
     return 0
 
 
@@ -177,6 +200,18 @@ def main(argv: list[str] | None = None) -> int:
     wk.add_argument("--followups-config", metavar="PATH",
                     help="TOML file with waits and holidays (default: the shipped followups.toml)")
     wk.set_defaults(func=cmd_weekly)
+
+    dj = sub.add_parser("daily", help="daily job: extract the CSVs, load a fresh database, build the "
+                                      "queue and metrics, reconcile row counts, publish the digest")
+    dj.add_argument("--source", default=str(DEMO_FOLDER),
+                    help="folder with partners.csv, stages.csv and contacts.csv (default: the demo data)")
+    dj.add_argument("--out", default="runs", help="folder to publish <date>/ into (default %(default)s)")
+    dj.add_argument("--as-of", help="YYYY-MM-DD report date, default today")
+    dj.add_argument("--window", type=int, default=censoring.DEFAULT_WINDOW_DAYS,
+                    help="days a cohort needs to count as matured (default %(default)s)")
+    dj.add_argument("--followups-config", metavar="PATH",
+                    help="TOML file with waits and holidays (default: the shipped followups.toml)")
+    dj.set_defaults(func=cmd_daily)
 
     fu = sub.add_parser("followups", help="print the follow-up queue")
     fu.add_argument("--db", default="demo.db")

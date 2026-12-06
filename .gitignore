@@ -13,3 +13,5 @@ data/raw/
 *.xlsx
 # Planning file read by the publishing tool, not part of the project.
 .jobmax_issues.json
+# Daily job output folders written by the daily command.
+runs/
