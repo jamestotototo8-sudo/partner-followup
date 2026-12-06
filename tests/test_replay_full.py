@@ -105,3 +105,39 @@ def test_script_on_the_full_log_matches_the_committed_results(tmp_path):
     assert json.loads((tmp_path / "replay_full.json").read_text()) == \
         json.loads((RESULTS / "replay_full.json").read_text())
     assert (tmp_path / "replay_full.md").read_text() == (RESULTS / "replay_full.md").read_text()
+
+
+def readme_rows(prefix):
+    lines = (ROOT / "README.md").read_text().splitlines()
+    return [[c.strip() for c in line.strip("|").split("|")] for line in lines if line.startswith(prefix)]
+
+
+@pytest.mark.parametrize("label, fixture", [("| Sample, 651 applications |", "sample"),
+                                            ("| Full log, 31,509 applications |", "full")])
+def test_readme_totals_match_the_results_files(label, fixture, request):
+    totals = request.getfixturevalue(fixture)["summary"]["cutoffs_closer"]
+    rows = readme_rows(label)
+    assert len(rows) == 2
+    for row, kind in zip(rows, replay.KINDS):
+        t = totals[kind]
+        assert row[2:] == [str(t["cutoffs"]), str(t["adjusted_closer"]), str(t["naive_closer"]),
+                           str(t["tie"]), str(t["not_compared"])]
+
+
+def test_readme_per_cutoff_table_is_the_results_table():
+    md = (RESULTS / "replay_full.md").read_text().splitlines()
+    start = md.index("## Mean absolute error per cutoff") + 2
+    table = md[start:start + 14]
+    assert table[0].startswith("| Cutoff |") and len(table) == 14
+    assert "\n".join(table) in (ROOT / "README.md").read_text()
+
+
+def test_readme_open_stays_at_the_last_cutoffs_match(full):
+    # the README limitation quotes 5 open stays at 30 November and 33 at 31 December
+    def open_stays(cutoff):
+        return sum(r["open_at_log_end"] for r in full["rows"]
+                   if r["cutoff"] == cutoff and r["kind"] == "time_in_stage")
+    assert open_stays("2016-11-30") == 5
+    assert open_stays("2016-12-31") == 33
+    assert "5 stays at the 30 November cutoff\n  and 33 at the 31 December cutoff" in \
+        (ROOT / "README.md").read_text()

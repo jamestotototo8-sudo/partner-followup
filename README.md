@@ -8,8 +8,9 @@ It never sends email: the follow-up queue is a to-do list for a person.
 Status: foundation (v0.1.0). The naive pipeline metrics and their censoring-aware
 versions (matured cohorts and Kaplan-Meier) are built, and the real BPI 2017 log is
 mapped onto pipeline stages so the same metric code runs on it. The replay benchmark
-that scores both versions against later outcomes runs on the committed 651-application
-sample; the full-log run is next; see [docs/ROADMAP.md](docs/ROADMAP.md).
+that scores both versions against later outcomes has been run on the committed
+651-application sample and on all 31,509 applications (results below); see
+[docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
 
 ![The /docs page after running GET /followups for 4 December 2026 on the invented demo data](docs/followups_docs.png)
 
@@ -120,7 +121,8 @@ a shared spreadsheet. Three things go wrong:
   stage by the cutoff that ever entered the next one; for time in stage, the median
   final length of the stays that had begun by the cutoff. The absolute errors (in
   percentage points and days) go to `results/replay_sample.json` and
-  `results/replay_sample.md`, with how many cutoffs each estimate was closer at. A test
+  `results/replay_sample.md` (sample) or `results/replay_full.json` and `.md` (full
+  log), with how many cutoffs each estimate was closer at. A test
   rewrites every event after a cutoff into a status with no stage, which would stop the
   mapping with an error if it were read, and checks the estimates do not change.
 
@@ -157,8 +159,10 @@ flowchart LR
     BPIMOD --> MAP["bpi_stages<br/>statuses to stages,<br/>won / lost / open"]
     MAP -->|same stage line shape| MET
     EXT --> REP["replay<br/>freeze at cutoffs,<br/>score against full log"]
+    FETCH --> RAW["data/raw/<br/>all application events<br/>(not committed)"]
+    RAW --> REP
     REP --> MAP
-    REP --> RES["results/<br/>replay_sample.json, .md"]
+    REP --> RES["results/<br/>replay_sample, replay_full<br/>.json, .md"]
 ```
 
 | Module | One job |
@@ -267,7 +271,7 @@ The clearest gap is time in contacted: the naive median of 6 days uses only the 
 finished stays, while three partners have been waiting 9, 15 and 30 days; counting
 them as "at least that long" puts the median at 11 days. The later steps rest on one
 to three matured partners, so their 100% says little. On 12 partners none of this is
-evidence about which estimate is better; that is what the planned BPI replay is for.
+evidence about which estimate is better; that is what the BPI replay below is for.
 
 On the ten-partner test history frozen on its last date (17 April), the Kaplan-Meier
 medians are identified 6, researched 6.5, contacted 8, responded 8.5, meeting 11.5,
@@ -301,30 +305,81 @@ log. 7,124 of the 9,307 applications cancelled straight from `offer_sent` were c
 exactly 31 days after the offer, which looks like an automatic timeout. These are
 descriptions of the mapped log, not yet the replay comparison.
 
-**Replay: naive against censoring-aware on the BPI 2017 sample** (`python
-scripts/replay.py`, full tables in [results/replay_sample.md](results/replay_sample.md);
-the method is checked on a six-application log worked by hand in
-`tests/test_replay.py`). 651 loan applications, not partnerships, frozen at the end of
-each month of 2016, 30-day matured window. At each cutoff the errors are averaged over
-the steps (or stages) where both estimates exist, and the smaller average is closer:
+**Replay: naive against censoring-aware on BPI 2017, sample and full log.** Loan
+applications, not partnerships. Each run freezes the log at the end of every month of
+2016, computes both estimates from what was visible, and scores them against what the
+whole log later showed for the same applications (30-day matured window; the method
+is checked on a six-application log worked by hand in `tests/test_replay.py`). At each
+cutoff the errors are averaged over the steps (or stages) where both estimates exist,
+and the smaller average is closer.
 
-| | Cutoffs | Adjusted closer | Naive closer | Tie | Not compared |
-|---|---|---|---|---|---|
-| Conversion: matured cohort against naive | 12 | 11 | 0 | 0 | 1 |
-| Median time in stage: Kaplan-Meier against naive | 12 | 7 | 2 | 3 | 0 |
+- Sample: `python scripts/replay.py`, run on 2026-12-05, full tables in
+  [results/replay_sample.md](results/replay_sample.md).
+- Full log: `python scripts/fetch_bpi2017.py` then `python scripts/replay.py --events
+  data/raw/bpi2017_application_events.csv --name replay_full`, run on 2026-12-05 (about
+  15 seconds), full tables in [results/replay_full.md](results/replay_full.md).
+  `tests/test_replay_full.py` checks that this README quotes those files exactly.
 
-On 31 January no application had been in a stage for 30 days, so there is no matured
-figure. The naive conversion error falls from 7.05 points on 29 February to 0.98 on
-31 December, as more of the visible applications have finished; the matured error
-goes from 2.66 to 0.96. Step by step the picture is mixed: matured conversion was
-closer for `offer_sent -> validating` at all 11 compared cutoffs, but for
-`validating -> won` only at 6, with naive closer at 5 (on 31 December naive was off by
-0.7 points and matured by 2.9). Time in stage differs little, because the later medians
-are 0 to 14 days: on `offer_sent` Kaplan-Meier was closer at 5 cutoffs and naive at 2
-(each time by one day), and the rest were ties. The largest gap is at the first
-cutoff: the naive median in `validating` was 2 days, Kaplan-Meier 8, and the later
-median 7. This is 651 applications; the same run on all 31,509 is the next roadmap
-item.
+| Log | Metric | Cutoffs | Adjusted closer | Naive closer | Tie | Not compared |
+|---|---|---|---|---|---|---|
+| Sample, 651 applications | Conversion: matured cohort against naive | 12 | 11 | 0 | 0 | 1 |
+| Sample, 651 applications | Median time in stage: Kaplan-Meier against naive | 12 | 7 | 2 | 3 | 0 |
+| Full log, 31,509 applications | Conversion: matured cohort against naive | 12 | 12 | 0 | 0 | 0 |
+| Full log, 31,509 applications | Median time in stage: Kaplan-Meier against naive | 12 | 9 | 0 | 3 | 0 |
+
+Mean absolute error per cutoff on the full log (conversion in percentage points, time
+in stage in days):
+
+| Cutoff | Visible cases | Conversion naive (pp) | Conversion matured (pp) | Closer | Time naive (days) | Time Kaplan-Meier (days) | Closer |
+|---|---|---|---|---|---|---|---|
+| 2016-01-31 | 2194 | 6.75 | 0.00 | adjusted | 1.00 | 0.25 | adjusted |
+| 2016-02-29 | 4606 | 6.00 | 0.84 | adjusted | 0.50 | 0.25 | adjusted |
+| 2016-03-31 | 7060 | 3.43 | 0.50 | adjusted | 0.25 | 0.00 | adjusted |
+| 2016-04-30 | 9237 | 2.44 | 0.53 | adjusted | 0.25 | 0.00 | adjusted |
+| 2016-05-31 | 11305 | 1.91 | 0.65 | adjusted | 0.25 | 0.00 | adjusted |
+| 2016-06-30 | 14306 | 2.54 | 0.81 | adjusted | 0.25 | 0.00 | adjusted |
+| 2016-07-31 | 17345 | 1.98 | 0.60 | adjusted | 0.25 | 0.00 | adjusted |
+| 2016-08-31 | 20430 | 1.71 | 0.66 | adjusted | 0.25 | 0.00 | adjusted |
+| 2016-09-30 | 23472 | 1.40 | 0.56 | adjusted | 0.25 | 0.00 | adjusted |
+| 2016-10-31 | 26467 | 1.18 | 0.69 | adjusted | 0.00 | 0.00 | tie |
+| 2016-11-30 | 29143 | 0.92 | 0.65 | adjusted | 0.00 | 0.00 | tie |
+| 2016-12-31 | 31509 | 0.67 | 0.60 | adjusted | 0.00 | 0.00 | tie |
+
+On the sample, on 31 January no application had been in a stage for 30 days, so there
+is no matured figure. The naive conversion error falls from 7.05 points on 29 February
+to 0.98 on 31 December and the matured error from 2.66 to 0.96. Step by step the sample
+is mixed: matured conversion was closer for `offer_sent -> validating` at all 11
+compared cutoffs, but for `validating -> won` only at 6, with naive closer at 5. Time in
+stage differs little, because the later medians are 0 to 14 days; the largest gap is at
+the first cutoff, where the naive median in `validating` was 2 days, Kaplan-Meier 8 and
+the later median 7.
+
+On the full log the same pattern holds with less noise. The naive conversion error
+shrinks from 6.00 points on 29 February to 0.67 on 31 December, because as the year goes
+on a larger share of the visible applications have finished; the matured error stays
+between 0.50 and 0.84 points from February on. The biggest single gap is `offer_sent ->
+validating` on 31 January: naive 45.2%, later 69.7%, a 24.5-point miss, because many
+offers sent in January had not come back by the 31st. Matured conversion was
+closer on that step and on `accepted -> offer_sent` at all 11 compared cutoffs, but on
+`validating -> won` naive was closer at 3 of 11 (31 October, 30 November and 31
+December): on 31 December naive was 78.3% (16,666 of 21,298), matured 77.7% and later
+79.0%. For time in stage, Kaplan-Meier was closer at 9 cutoffs, almost entirely
+because of `offer_sent`, where the naive median was 7 to 9 days and both Kaplan-Meier and the later
+median were 10 or 11 days, until October, when the naive median also reached 10 and the
+cutoffs tie.
+
+What this shows: on this loan log, at month ends of 2016, the censoring-aware estimates,
+averaged over the steps at each cutoff, were as close or closer to the eventual outcome
+than the naive ones at every cutoff,
+and the naive error is largest early, when many applications are still open. What it
+does not show: that the same holds for partnership pipelines, which move slower and
+end less clearly; that 30 days is the right window; or that the gaps are statistically
+significant. The twelve cutoffs are not independent tests, because each later cutoff
+contains every application of the earlier ones. The 31 January conversion verdict on
+the full log rests on one step (`created -> accepted`), the only one with matured
+applications that early. Near the end of 2016 the "later" values come from a log that
+stops on 1 February 2017, so a few applications are still open (20 `offer_sent` and 13
+`validating` stays at the 31 December cutoff) and are counted as censored.
 
 ## How to run
 
@@ -339,6 +394,8 @@ python -m partner_followup export --db demo.db --folder sheet   # partners.csv, 
 python -m partner_followup metrics --db demo.db --as-of 2026-12-04   # naive and censoring-aware metrics (--window, --json)
 python -m partner_followup bpi-stages                 # BPI 2017 sample mapped onto stages, same metrics
 python scripts/replay.py                              # replay benchmark on the sample, writes results/
+python scripts/fetch_bpi2017.py                       # download the full log (about 30 MB) and extract it
+python scripts/replay.py --events data/raw/bpi2017_application_events.csv --name replay_full
 python -m partner_followup serve --db demo.db         # then open http://127.0.0.1:8000/docs
 ```
 
@@ -431,7 +488,10 @@ pip install playwright && python scripts/screenshot_docs.py   # re-take the scre
   window stays at 30 days; on BPI, most offer cancellations come at 31 days.
 - In the replay, stays still open when the log ends are counted as censored in the later
   value (Kaplan-Meier on the full log). On the sample this affects one stay
-  (`offer_sent`, 31 December cutoff).
+  (`offer_sent`, 31 December cutoff); on the full log 5 stays at the 30 November cutoff
+  and 33 at the 31 December cutoff, out of more than 19,000 in each stage.
+- The replay covers one year of one lender's applications and twelve overlapping
+  cutoffs. It gives a direction, not a significance test.
 - The demo partners are invented. No number from them says anything about real outreach.
 - The app does not send email and has no code path that could (a test checks this).
 
