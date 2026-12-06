@@ -9,6 +9,12 @@ issue) that added it.
 
 ## [Unreleased]
 
+### Changed
+
+- The API's request and response models moved from `api.py` into a new
+  `api_models.py`; `api.py` now holds only the routes. Every endpoint, field, example
+  and error message on the `/docs` page is unchanged. (issue #42)
+
 ### Fixed
 
 - An `audience_size` above 9,223,372,036,854,775,807 (the largest whole number SQLite

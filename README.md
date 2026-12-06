@@ -218,7 +218,8 @@ flowchart TB
 
     subgraph entry["Entry points and outputs"]
         daily_job["daily_job<br/>extract, load, transform,<br/>check, publish"]
-        api["api<br/>FastAPI, /docs page"]
+        api["api<br/>FastAPI routes, /docs page"]
+        api_models["api_models<br/>request and response models"]
         cli["cli<br/>seed, export, followups, metrics,<br/>weekly, daily, bpi-stages, serve"]
         main["__main__<br/>python -m partner_followup"]
         RUNS["runs/date/<br/>digest.md, CSVs, pipeline.xlsx"]
@@ -237,7 +238,7 @@ flowchart TB
     pipeline --> importer & followups & segments & api
     fit_score --> followups & api
     followups --> tasks & workbook & daily_job & api & cli
-    importer --> export & daily_job & api & cli
+    importer --> export & daily_job & api & api_models & cli
     export --> daily_job & api & cli
     db --> daily_job & api & cli
     tasks --> api
@@ -263,6 +264,7 @@ flowchart TB
     daily_job -->|only if row counts reconcile| RUNS
     RUNS --> GHA
     daily_job --> cli
+    api_models --> api
     api --> HTTP
     api -->|serve| cli
     cli --> main
@@ -287,9 +289,9 @@ summary.
 database, and `cli serve` starts `api` on it. Each request reads that database: the
 follow-up queue from `followups` (narrowed by `segments`), queue actions through
 `tasks`, `GET /metrics` from `compare`, and downloads from `export` and `workbook`.
-Partners and contacts added through the API go through the same checks in `importer`,
-and stage moves through `pipeline`, so the API cannot store anything a CSV import would
-reject.
+Partners and contacts added through the API are checked by the models in `api_models`,
+which call the same functions as `importer`, and stage moves go through `pipeline`, so
+the API cannot store anything a CSV import would reject.
 
 **From the BPI log to the replay results.** `scripts/fetch_bpi2017.py` downloads the
 log, checks its checksum and uses the parser in `bpi` to write the committed
@@ -319,7 +321,8 @@ scores to `results/`.
 | `bpi.py` | Parses the BPI 2017 log, loads the extract and freezes it at a cutoff date. |
 | `bpi_stages.py` | Maps BPI application statuses onto ordered stages ending won, lost or open and loads them for the metric code. |
 | `replay.py` | Freezes the log at each cutoff, computes naive and censoring-aware estimates from what is left and scores them against the full log. |
-| `api.py` | Serves the HTTP endpoints with typed request and response models, with the OpenAPI `/docs` page as the interface. |
+| `api_models.py` | Defines the API's request and response models with their worked examples, checking new partners and contacts with the importer's own functions. |
+| `api.py` | Serves the HTTP endpoints on those models, with the OpenAPI `/docs` page as the interface. |
 | `cli.py` | Provides the `seed`, `export`, `followups`, `metrics`, `weekly`, `daily`, `bpi-stages` and `serve` commands. |
 
 ## Results
