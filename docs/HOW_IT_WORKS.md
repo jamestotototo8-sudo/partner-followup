@@ -718,6 +718,34 @@ before; now `bpi-stages` prints it as its own line, "Cancelled straight from off
 so it comes from a command like everything else (7,124 of 9,307 on the full log, 139
 of 182 on the sample).
 
+## 17. The changelog: how the project grew
+
+`CHANGELOG.md` is the project's diary of what changed, written for someone who uses
+the tool rather than someone reading the code. It follows a common layout called
+"Keep a Changelog": one heading per version, newest first, and under each heading the
+changes sorted into *Added* (new things), *Changed* (things that now work differently)
+and *Fixed* (things that were wrong).
+
+There are two headings today:
+
+- **0.1.0, 5 December 2026** is the foundation: the database, fit score, pipeline
+  rules, follow-up queue, CSV import, API and the BPI download script, committed before
+  any pull request. 0.1.0 is also the version written in `pyproject.toml`, the file
+  that tells Python what the package is called and which version it is.
+- **Unreleased** is everything merged since then, pull requests #21 to #37. Each line
+  ends with the number of the pull request that added it, so a reader can open that
+  pull request and see the exact change. It has no date because it has not been
+  released yet; the roadmap plans that release as 1.0.0.
+
+The version number has three parts, major.minor.patch. A version below 1.0 says
+"still taking shape"; 1.0.0 says "the main features are in and their behaviour is
+settled". The version heading moves only when a release is made, not with every merge.
+
+A test (`tests/test_changelog.py`) keeps this honest: the newest numbered heading must
+match the version in `pyproject.toml`, every line under Unreleased must name its pull
+request, and, when the full git history is available, every merged pull request in
+git must appear and the 0.1.0 date must be the date of the last foundation commit.
+
 ## Questions you might be asked
 
 **What are the codes 404, 409 and 422?** Standard web answers: 404 means the thing
